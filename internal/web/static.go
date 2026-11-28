@@ -15,19 +15,25 @@ import (
 	"time"
 )
 
-// staticMaxAge is how long browsers may reuse a static asset before
-// revalidating it with If-None-Match. Asset URLs are not fingerprinted, so it
-// stays short enough for a deploy to reach every browser within the hour.
-const staticMaxAge = time.Hour
+// Cache-Control for a request whose ?v= matches the asset's content hash:
+// that URL names these exact bytes, so browsers may keep it for a year.
+// Any other request (no v, or a stale one) gets no-cache and revalidates with
+// the ETag, so a deploy reaches every browser on its next page load.
+const (
+	staticImmutable   = "public, max-age=31536000, immutable"
+	staticRevalidate  = "no-cache"
+	staticVersionSize = 8
+)
 
 // staticAsset is one embedded file, hashed and (when it pays) gzipped once at
 // startup.
 type staticAsset struct {
-	name   string
-	body   []byte
-	etag   string
-	gz     []byte // nil when gzip would not make it smaller
-	gzETag string
+	name    string
+	version string // first staticVersionSize hex chars of the content hash
+	body    []byte
+	etag    string
+	gz      []byte // nil when gzip would not make it smaller
+	gzETag  string
 }
 
 // staticHandler serves the files of fsys by path, with a strong ETag
@@ -48,7 +54,7 @@ func newStaticHandler(fsys fs.FS) (staticHandler, error) {
 		}
 		sum := sha256.Sum256(body)
 		tag := hex.EncodeToString(sum[:16])
-		a := &staticAsset{name: name, body: body, etag: `"` + tag + `"`}
+		a := &staticAsset{name: name, version: tag[:staticVersionSize], body: body, etag: `"` + tag + `"`}
 		var buf bytes.Buffer
 		zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
 		if err != nil {
@@ -72,6 +78,17 @@ func newStaticHandler(fsys fs.FS) (staticHandler, error) {
 	return h, nil
 }
 
+// url is the "static" template func: the versioned URL of an embedded asset,
+// /static/<name>?v=<hash prefix>. The URL changes whenever the bytes do. An
+// unknown name fails the template, so a typo is a 500 in tests, not a 404.
+func (h staticHandler) url(name string) (string, error) {
+	a, ok := h[name]
+	if !ok {
+		return "", fmt.Errorf("web: no static asset %q", name)
+	}
+	return "/static/" + a.name + "?v=" + a.version, nil
+}
+
 // ServeHTTP serves r.URL.Path (already stripped of /static/).
 func (h staticHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	a, ok := h[strings.TrimPrefix(r.URL.Path, "/")]
@@ -80,7 +97,11 @@ func (h staticHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hdr := w.Header()
-	hdr.Set("Cache-Control", "public, max-age="+strconv.Itoa(int(staticMaxAge.Seconds())))
+	if r.URL.Query().Get("v") == a.version {
+		hdr.Set("Cache-Control", staticImmutable)
+	} else {
+		hdr.Set("Cache-Control", staticRevalidate)
+	}
 	body, etag := a.body, a.etag
 	if a.gz != nil {
 		hdr.Add("Vary", "Accept-Encoding")

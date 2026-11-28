@@ -1,4 +1,4 @@
-{{define "content"}}<link rel="stylesheet" href="/static/drafts.css">
+{{define "content"}}<link rel="stylesheet" href="{{static "drafts.css"}}">
 <h1>{{.Title}}</h1>
 {{with .Data.Notice}}<p class="notice" role="status">{{.}}</p>{{end}}
 <form method="get" action="/drafts" class="filters">
@@ -42,6 +42,6 @@
 {{end}}
 </ul>
 {{if .Data.Next}}<p><a href="/drafts?cursor={{.Data.Next}}{{if .Data.Kind}}&amp;kind={{.Data.Kind}}{{end}}">Next page</a></p>{{end}}
-<script src="/static/drafts.js"></script>
+<script src="{{static "drafts.js"}}"></script>
 {{else}}<p class="muted">No drafts waiting.</p>{{end}}
 {{end}}
