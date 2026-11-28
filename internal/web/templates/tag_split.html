@@ -1,5 +1,5 @@
-{{define "content"}}<link rel="stylesheet" href="/static/metrics.css">
-<link rel="stylesheet" href="/static/tagops.css">
+{{define "content"}}<link rel="stylesheet" href="{{static "metrics.css"}}">
+<link rel="stylesheet" href="{{static "tagops.css"}}">
 <h1>Split a tag</h1>
 {{with .Data}}
 <p class="muted" id="split-step">Step {{.Step}} of 3: {{if eq .Step 1}}choose the tag to split{{else if eq .Step 2}}choose where its problems can go{{else}}assign each problem{{end}}.</p>

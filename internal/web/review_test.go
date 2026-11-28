@@ -327,7 +327,7 @@ func TestReviewPromptMarkupExposesKeysAndLatency(t *testing.T) {
 	e.create(t, problems.TypeMCQ, "Which?", mcqPayload)
 	body := e.do("GET", sessionPath(t, e), nil).Body.String()
 	for _, want := range []string{
-		`data-latency`, `name="latency_ms"`, `src="/static/review.js"`,
+		`data-latency`, `name="latency_ms"`, `src="/static/review.js?v=`,
 		`data-key="1"`, `data-key="2"`, `data-key="3"`, `data-key="Enter"`,
 		`name="csrf_token" value="` + testCSRF + `"`, `action="/review/`,
 	} {

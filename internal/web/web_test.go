@@ -52,7 +52,7 @@ func TestLoggedInUserSeesEmptyShell(t *testing.T) {
 		t.Fatalf("status = %d", rec.Code)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"<nav", "Today", "Nothing here yet", `/static/app.css`, `action="/auth/logout"`} {
+	for _, want := range []string{"<nav", "Today", "Nothing here yet", `/static/app.css?v=`, `action="/auth/logout"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body missing %q", want)
 		}

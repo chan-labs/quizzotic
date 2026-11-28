@@ -413,7 +413,7 @@ func TestPreviewRendersMarkdownInert(t *testing.T) {
 func TestEditorScriptServedFromStatic(t *testing.T) {
 	e := newProbEnv(t)
 	page := e.do("GET", "/problems/new", nil, false)
-	if !strings.Contains(page.Body.String(), `src="/static/problem-editor.js"`) || strings.Contains(page.Body.String(), "<script>") {
+	if !strings.Contains(page.Body.String(), `src="/static/problem-editor.js?v=`) || strings.Contains(page.Body.String(), "<script>") {
 		t.Errorf("editor must load only the external script")
 	}
 	if rec := e.do("GET", "/static/problem-editor.js", nil, false); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "/problems/preview") {

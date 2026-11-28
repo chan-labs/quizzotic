@@ -68,15 +68,16 @@ func New(cfg Config) (*Web, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	layout, err := template.ParseFS(templateFS, "templates/layout.html")
-	if err != nil {
-		return nil, err
-	}
 	sub, err := fs.Sub(staticFS, "static")
 	if err != nil {
 		return nil, err
 	}
 	static, err := newStaticHandler(sub)
+	if err != nil {
+		return nil, err
+	}
+	// Every page template is a clone of layout, so they all get "static".
+	layout, err := template.New("layout.html").Funcs(template.FuncMap{"static": static.url}).ParseFS(templateFS, "templates/layout.html")
 	if err != nil {
 		return nil, err
 	}

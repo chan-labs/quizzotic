@@ -1,4 +1,4 @@
-{{define "content"}}<link rel="stylesheet" href="/static/problems.css">
+{{define "content"}}<link rel="stylesheet" href="{{static "problems.css"}}">
 {{with .Data}}{{$f := .F}}
 <p><a href="/problems">&larr; All problems</a></p>
 <h1>{{if $f.IsNew}}New {{$f.Type}} problem{{else}}Edit problem <small class="muted">v{{$f.Version}} · {{$f.Status}}</small>{{end}}</h1>
@@ -88,6 +88,6 @@
   <div id="preview" class="preview">{{template "preview" .Preview}}</div>
 </aside>
 </div>
-<script src="/static/problem-editor.js" defer></script>
+<script src="{{static "problem-editor.js"}}" defer></script>
 {{end}}
 {{end}}

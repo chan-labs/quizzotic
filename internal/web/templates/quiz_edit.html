@@ -1,5 +1,5 @@
-{{define "content"}}<link rel="stylesheet" href="/static/problems.css">
-<link rel="stylesheet" href="/static/quizzes.css">
+{{define "content"}}<link rel="stylesheet" href="{{static "problems.css"}}">
+<link rel="stylesheet" href="{{static "quizzes.css"}}">
 {{with .Data}}
 <h1>{{if .New}}New quiz{{else}}Edit quiz{{end}}</h1>
 {{with .Notice}}<p class="notice" role="status">{{.}}</p>{{end}}
