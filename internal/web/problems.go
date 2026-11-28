@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/chan-labs/quizzotic/internal/auth"
@@ -427,16 +426,15 @@ type previewData struct {
 	Expl      template.HTML
 }
 
-var blankMarker = regexp.MustCompile(`\{\{[^{}<>]*\}\}`)
-
 func buildPreview(f problemForm) previewData {
 	d := previewData{Type: f.Type, Choices: f.Choices, Multiple: f.Multiple, Blanks: f.Blanks}
-	html := string(RenderMarkdown(f.Prompt))
+	d.Prompt = RenderMarkdown(f.Prompt)
 	if f.Type == problems.TypeCloze {
-		// The rendered Markdown is already inert; the replacement is a fixed tag.
-		html = blankMarker.ReplaceAllString(html, `<span class="blank">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>`)
+		// Only markers in text become blanks; the replacement is a fixed tag.
+		d.Prompt = replaceBlanks(d.Prompt, func(string, string) string {
+			return `<span class="blank">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>`
+		})
 	}
-	d.Prompt = template.HTML(html) //nolint:gosec // G203: rendered Markdown plus a fixed tag
 	if f.Type == problems.TypeOpen {
 		d.Reference = RenderMarkdown(f.Reference)
 		d.Rubric = lines(f.Rubric)

@@ -10,7 +10,6 @@ import (
 	"html"
 	"html/template"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -239,18 +238,15 @@ func clozePromptIDs(payload json.RawMessage) (map[string]bool, error) {
 	return ids, nil
 }
 
-var reviewMarker = regexp.MustCompile(`\{\{([^{}<>]*)\}\}`)
-
-// fillBlanks swaps each {{id}} marker of already-rendered (inert) Markdown for
-// the markup render builds. The result is only as trusted as render's output.
+// fillBlanks swaps each known {{id}} marker in the text of already-rendered
+// (inert) Markdown for the markup render builds; see replaceBlanks.
 func fillBlanks(src template.HTML, known map[string]bool, render func(id string) string) template.HTML {
-	return template.HTML(reviewMarker.ReplaceAllStringFunc(string(src), func(m string) string { //nolint:gosec // G203: inert rendered Markdown; render builds escaped markup
-		id := strings.TrimSpace(m[2 : len(m)-2])
+	return replaceBlanks(src, func(id, marker string) string {
 		if !known[id] {
-			return m
+			return marker
 		}
 		return render(id)
-	}))
+	})
 }
 
 // reviewAnswer grades a submitted answer and shows the result.
