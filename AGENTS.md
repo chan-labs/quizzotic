@@ -14,7 +14,7 @@ Open-source spaced-repetition quiz service. Go (stdlib-first), SQLite/Postgres, 
 ## Rules every session follows
 
 1. **The spec wins.** If a task conflicts with `docs/spec.md`, do not guess: comment on the Todoist task with the conflict and skip it.
-2. **One task = one PR.** Branch `m<milestone>.<n>-<short-slug>` (e.g. `m2.3-create-get-list-problems`). PR title = task name. PR body quotes its Done-when and carries no tracker links or personal details.
+2. **One task = one PR.** Branch `m<milestone>.<n>-<short-slug>` (e.g. `m2.3-create-get-list-problems`), or `ff.<n>-<short-slug>` for a `Fast follow` task. A draft PR against `docs/spec.md` from a design session is exempt from the naming. PR title = task name. PR body quotes its Done-when and carries no tracker links or personal details.
 3. **Spec-first API.** Change `api/openapi.yaml` before handlers. The contract test must pass.
 4. **Layering.** Feature packages (`internal/<feature>`) have `handler.go → service.go → repo.go`. Handlers do HTTP only; services hold rules and transactions; repos are interfaces implemented in `internal/store/<backend>`. Features call each other only through services. `internal/fsrs` and `internal/grading` are pure leaf packages.
 5. **Dependencies.** Only those listed in the spec's Architecture section (`modernc.org/sqlite`, `pgx/v5`, `yaml.v3`, MCP `go-sdk`, `goldmark`, OpenTelemetry). Anything else needs the maintainer's approval and an entry in `docs/dependencies.md`.

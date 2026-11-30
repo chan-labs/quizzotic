@@ -40,7 +40,7 @@ For each ready task, up to `--max-parallel` at a time:
 
 1. **Dispatch** a `quizzotic-implementer` subagent with `isolation: "worktree"`, in the background so independent tasks run in parallel. Pass:
    - the full task text and its subtasks,
-   - the branch name `m<milestone>.<n>-<slug>`,
+   - the branch name `m<milestone>.<n>-<slug>` (`ff.<n>-<slug>` for a `Fast follow` task; the draft spec PR from a design session is exempt, section 7),
    - the spec sections named on the task's **Spec** line (it reads them in `docs/spec.md`),
    - the merged dependency PRs it builds on (base is always `main`),
    - the real-server wiring rule: each user-visible feature must be installed in `internal/server/server.go` and proved by a test through `server.Run` (as `quizzotic serve` does), not only by its own package's tests.
@@ -77,7 +77,7 @@ Sometimes the coordinator hands tasks to separate executor sessions ("lanes"), e
 - **Waiting on the maintainer** (unmerged PRs without `--auto-merge`, or `needs-human` checks): keep going on whatever else is ready; when nothing is ready, stop.
 - **Never end a turn with an armed PR that is behind `main`** (unless the merge queue is on for `main`; it tests against the latest `main` itself). Plain auto-merge does not update the branch. Merge `main` in (running the local tests per step 3.6) and keep a watcher running, or say plainly in the report that the PR is armed but behind and will not merge by itself.
 - If git (signing, push, the 1Password agent) is refused or fails, stop and report the exact refusal; see `AGENTS.md` rule 10. Tell every subagent the same.
-- Never add a dependency outside the allowed list, never edit `docs/spec.md` (except a draft PR the maintainer merges, section 7), never push to `main` directly.
+- Never add a dependency outside the allowed list, never edit `docs/spec.md` (except a draft PR from a design session that the maintainer merges, section 7), never push to `main` directly.
 
 ## 5. Report
 
@@ -85,9 +85,9 @@ Finish with a short summary:
 - tasks completed and PRs open (with links),
 - tasks blocked and why,
 - `needs-human` tasks with the exact manual step for each,
-- whether the milestone's exit task ("(Mx exit)") is done, and the next milestone to run.
+- whether the milestone's exit task ("(Mx exit)") is done, and the next milestone to run (a `Fast follow` round has no exit task, so this line doesn't apply to it).
 
-Post the same summary as a comment on the milestone's exit task so it is visible in Todoist.
+Post the same summary as a comment on the milestone's exit task so it is visible in Todoist. A `Fast follow` round has no exit task: post it as a comment on the first `FF.<n>` task the round dispatched, or, if it dispatched none, give it in the coordinator's final message only.
 
 ## 6. Retro (`/coordinate retro`)
 
@@ -100,7 +100,7 @@ Run this when the maintainer asks, or after several milestones finish. Skip sect
 4. **Report status:** progress per milestone, what the running app supports today, blockers, and the exact manual steps waiting on the maintainer.
 5. **Summarize issues:** a table of each recurring problem, its evidence with counts, and a proposed fix. Lead with whatever costs the most rework. Keep process problems separate from product bugs.
 6. **File:** add follow-ups to the `Fast follow` Todoist section with the next `FF.<n>` ID and **Source**, **Build** and **Done when** lines. Group small related items into one task, and skip duplicates. Label anything needing a decision, a settings change or a real-world check `needs-human`.
-7. **Sort, then dispatch on approval:** once the maintainer agrees, move each task to its milestone section and hand it to that milestone's coordinator. Anything left over gets its own session. Items that change a coordinator's own in-flight work go first; refactors of shared files wait until those PRs merge. Hold worktree cleanup until no coordinator is running.
+7. **Sort, then dispatch on approval:** once the maintainer agrees, move each task to its milestone section and hand it to that milestone's coordinator. Anything left over gets its own session. An Intake-derived task without the `approved` label is not dispatched if the section 7 approval gate covers it. Items that change a coordinator's own in-flight work go first; refactors of shared files wait until those PRs merge. Hold worktree cleanup until no coordinator is running.
 8. **Close the loop:** turn every process fix that's accepted into a rule here, in `AGENTS.md` or in the agent docs, so the next run inherits it instead of relying on a brief.
 
 ## 7. Intake (maintainer requests)
@@ -111,13 +111,13 @@ The maintainer files their own requests in the tracker's `Intake` section, label
 
 **Tracks.** Give each task one track label, replacing `intake`. If the maintainer already set a track label, keep it and skip only the choice of track. The track's steps below still run.
 
-- **`ready`**: small and clear (a bug, a contained change). Write **Build** and **Done when**, file it as the next `FF.<n>` in `Fast follow` (complete the Intake task with a comment naming the new ID), and copy the `approved` label if the Intake task had it. It is then an ordinary `Fast follow` task. A coordinator running a `Fast follow` round may dispatch it under the gate below. A milestone run or retro does not dispatch it; it waits for the next `Fast follow` round, or is sorted per section 6 step 7.
-- **`research`**: the problem is clear, the approach isn't. Run one read-only lane or subagent, on a cheaper model where possible. It posts a proposal as a comment on the task: options, tradeoffs, a recommendation and a rough size. Research may run in a milestone run or a `Fast follow` round, but not under `--dry-run` or during a retro. Then wait before treating it as `ready`: a reply from the maintainer is enough only when the proposal changes none of the spec, the schema, user-visible behavior or dependencies; otherwise wait for the `approved` label.
+- **`ready`**: small and clear (a bug, a contained change). Write **Build** and **Done when**, file it as the next `FF.<n>` in `Fast follow` (complete the Intake task with a comment naming the new ID, unless it is `needs-human`), and copy the `approved` label if the Intake task had it. It is then an ordinary `Fast follow` task. A coordinator running a `Fast follow` round may dispatch it under the gate below. A milestone run or retro does not dispatch it; it waits for the next `Fast follow` round, or is sorted per section 6 step 7.
+- **`research`**: the problem is clear, the approach isn't. Run one read-only lane or subagent, on a cheaper model where possible. It posts a proposal as a comment on the task: options, tradeoffs, a recommendation and a rough size. Research may run in a milestone run or a `Fast follow` round, but not under `--dry-run` or during a retro. Then wait before treating it as `ready`; once it resolves to ready, file it as an `FF.<n>` task like any `ready` task. A reply from the maintainer is enough only when the proposal changes none of the spec, the schema, user-visible behavior or dependencies; otherwise wait for the `approved` label.
 - **`discuss`**: it needs the maintainer's judgment (product direction, data model, UX, a new dependency). Add `needs-human` too, and post 2–4 concrete questions as a comment. A longer discussion happens in a dedicated design session, not the coordinator's. The outcome is one of two things:
-  - a plan in the task description. The maintainer accepts it by removing `needs-human` (and adding `approved` if the gate applies); only then does the coordinator treat it as `ready`. Agents never remove `needs-human` themselves.
-  - or a draft PR against `docs/spec.md`, written by that design session (not the coordinator). A fresh reviewer checks it for consistency with the rest of the spec and with the agreed answers (the test and wiring checks of section 3, step 2 don't apply), and only the maintainer merges it. The branch-naming rule for task PRs doesn't apply to it.
+  - a plan in the task description. The maintainer accepts it by removing `needs-human` (and adding `approved` if the gate applies); only then does the coordinator treat it as `ready` and file it as an `FF.<n>` task, like any `ready` task. Agents never remove `needs-human` themselves.
+  - or a draft PR against `docs/spec.md`, written by that design session (not the coordinator). A fresh reviewer checks it for consistency with the rest of the spec and with the agreed answers (the test and wiring checks of section 3, step 2 don't apply), and only the maintainer merges it. The branch-naming rule for task PRs (`m<milestone>.<n>-<slug>`, `ff.<n>-<slug>`) doesn't apply to it.
 
 **Rules:**
-- **Approval gate:** nothing that changes the spec, the schema, user-visible behavior or dependencies is dispatched without the maintainer's `approved` label, whatever its track. The gate covers tasks that came from Intake. Milestone tasks keep the plan confirmation of section 2, step 4.
+- **Approval gate:** for tasks that came from Intake, nothing that changes the spec, the schema, user-visible behavior or dependencies is dispatched without the maintainer's `approved` label, whatever its track. Milestone tasks keep the plan confirmation of section 2, step 4.
 - Split a large request into several `FF.<n>` tasks, so one task = one PR still holds.
 - **Report:** list each Intake task that was triaged, its track, and what it is waiting on. A milestone run puts this list in section 5's summary; a retro puts it in step 4's status report.
