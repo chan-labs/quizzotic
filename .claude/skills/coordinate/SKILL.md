@@ -105,14 +105,19 @@ Run this when the maintainer asks, or after several milestones finish. Skip sect
 
 ## 7. Intake (maintainer requests)
 
-The maintainer files their own requests in the tracker's `Intake` section, labelled `intake`. When the maintainer asks for something in chat, file it there too, so there is one record. At the start of every coordinator run (a milestone run, a retro, or a round of `Fast follow` lanes), triage each open Intake task before planning other work. Then give it exactly one track label, replacing `intake`:
+The maintainer files their own requests in the tracker's `Intake` section, labelled `intake`. When the maintainer asks for something in chat, file it there too, so there is one record.
 
-- **`ready`**: small and clear (a bug, a contained change). Write **Build** and **Done when**, file it as the next `FF.<n>` in `Fast follow` (complete the Intake task with a comment naming the new ID), and schedule it like any other task: the coordinator that triaged it dispatches it itself, or it is sorted per section 6 step 7. If the Intake task carried `approved`, the new task copies it.
-- **`research`**: the problem is clear, the approach isn't. Run one read-only lane or subagent, on a cheaper model where possible. It posts a proposal as a comment on the task: options, tradeoffs, a recommendation and a rough size. Then wait before filing it as `ready`: a reply from the maintainer is enough when nothing in the approval gate below changes; otherwise wait for the `approved` label.
-- **`discuss`**: it needs the maintainer's judgment (product direction, data model, UX, a new dependency). Add `needs-human` too, and post 2–4 concrete questions as a comment. A longer discussion happens in a dedicated design session, not the coordinator's. The outcome is a plan in the task description or a draft PR against `docs/spec.md`, written by that design session (not the coordinator), which the maintainer merges.
+**When to triage:** at the start of every milestone run, retro or `Fast follow` round, triage each open Intake task before planning other work. Under `--dry-run`, triage is read-only: report the track you would give each task and change nothing.
 
-Rules:
-- If the maintainer already put a track label on a task, skip triage for it.
+**Tracks.** Give each task exactly one track label, replacing `intake`. If the maintainer already set a track label, keep it and skip only the choice of track. The track's steps below still run.
+
+- **`ready`**: small and clear (a bug, a contained change). Write **Build** and **Done when**, file it as the next `FF.<n>` in `Fast follow` (complete the Intake task with a comment naming the new ID), and copy the `approved` label if the Intake task had it. It is then an ordinary `Fast follow` task. A coordinator running a `Fast follow` round may dispatch it under the gate below. A milestone run or retro does not dispatch it; it waits for the next `Fast follow` round, or is sorted per section 6 step 7.
+- **`research`**: the problem is clear, the approach isn't. Run one read-only lane or subagent, on a cheaper model where possible. It posts a proposal as a comment on the task: options, tradeoffs, a recommendation and a rough size. Research changes no code, so it may run in any coordinator run except `--dry-run`. Then wait before treating it as `ready`: a reply from the maintainer is enough when nothing in the approval gate below changes; otherwise wait for the `approved` label.
+- **`discuss`**: it needs the maintainer's judgment (product direction, data model, UX, a new dependency). Add `needs-human` too, and post 2–4 concrete questions as a comment. A longer discussion happens in a dedicated design session, not the coordinator's. The outcome is one of two things:
+  - a plan in the task description, after which the task is treated as `ready` (and the gate below still applies), or
+  - a draft PR against `docs/spec.md`, written by that design session (not the coordinator). It is reviewed like any other PR (section 3, step 2) and merged only by the maintainer. The branch-naming rule for task PRs doesn't apply to it.
+
+**Rules:**
 - **Approval gate:** nothing that changes the spec, the schema, user-visible behavior or dependencies is dispatched without the maintainer's `approved` label, whatever its track.
-- Split a large request into several `FF.<n>` tasks so one task = one PR still holds.
-- The report (section 5) lists each Intake task that was triaged, its track, and what it is waiting on.
+- Split a large request into several `FF.<n>` tasks, so one task = one PR still holds.
+- **Report:** list each Intake task that was triaged, its track, and what it is waiting on. A milestone run puts this list in section 5's summary; a retro puts it in step 4's status report.
