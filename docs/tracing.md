@@ -54,6 +54,11 @@ When a request is traced, every log line written for it carries `trace_id` and
 or take the ID from a log line into your trace viewer. Untraced requests have
 no such fields.
 
+The server span is the record of each request, so the per-request `request`
+log line is quiet by default: it is written at `debug`, or at `error` when the
+response is a 5xx, and never for `/healthz`, `/readyz` or `/metrics`. Every
+line keeps `request_id`. Set `logging.level: debug` to log every other request.
+
 ## Trying it locally
 
 `mise run dev-otel` starts Grafana, Tempo and a collector in one container, and

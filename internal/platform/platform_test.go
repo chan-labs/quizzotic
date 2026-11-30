@@ -34,7 +34,7 @@ func logLines(t *testing.T, buf *bytes.Buffer) []map[string]any {
 
 func TestRequestIDInLogsInboundAndGenerated(t *testing.T) {
 	var buf bytes.Buffer
-	logger := NewLogger(&buf, config.Logging{Level: "info", Format: "json"})
+	logger := NewLogger(&buf, config.Logging{Level: "debug", Format: "json"})
 	h := RequestID(logger)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		logger.InfoContext(r.Context(), "inside handler")
 	}))
@@ -66,6 +66,44 @@ func TestRequestIDInLogsInboundAndGenerated(t *testing.T) {
 	for _, l := range logLines(t, &buf) {
 		if l["request_id"] != gen {
 			t.Errorf("line %v missing generated request_id", l)
+		}
+	}
+}
+
+func TestRequestIDLogLevels(t *testing.T) {
+	cases := []struct {
+		level, path string
+		status      int
+		want        string // "" = no request line
+	}{
+		{"info", "/api/v1/x", 200, ""},
+		{"info", "/api/v1/x", 404, ""},
+		{"info", "/api/v1/x", 500, "ERROR"},
+		{"info", "/api/v1/x", 503, "ERROR"},
+		{"debug", "/api/v1/x", 200, "DEBUG"},
+		{"debug", "/api/v1/x", 404, "DEBUG"},
+		{"debug", "/healthz", 200, ""},
+		{"debug", "/readyz", 503, ""},
+		{"debug", "/metrics", 500, ""},
+	}
+	for _, c := range cases {
+		var buf bytes.Buffer
+		logger := NewLogger(&buf, config.Logging{Level: c.level, Format: "json"})
+		h := RequestID(logger)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(c.status)
+		}))
+		req := httptest.NewRequest(http.MethodGet, c.path, nil)
+		req.Header.Set(RequestIDHeader, "rid-1")
+		h.ServeHTTP(httptest.NewRecorder(), req)
+		lines := logLines(t, &buf)
+		if c.want == "" {
+			if len(lines) != 0 {
+				t.Errorf("%s %s %d: want no line, got %v", c.level, c.path, c.status, lines)
+			}
+			continue
+		}
+		if len(lines) != 1 || lines[0]["level"] != c.want || lines[0]["msg"] != "request" || lines[0]["request_id"] != "rid-1" {
+			t.Errorf("%s %s %d: want one %s request line with request_id, got %v", c.level, c.path, c.status, c.want, lines)
 		}
 	}
 }

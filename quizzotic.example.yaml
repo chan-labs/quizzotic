@@ -50,7 +50,9 @@ scheduling:
   # boundary. It does not touch users' own zones or stored data.
   default_timezone: "America/New_York"
 logging:
-  level: "info"                  # debug, info, warn, error
+  # debug, info, warn or error. Each HTTP request gets a "request" line at debug,
+  # or at error when it fails with a 5xx; /healthz, /readyz and /metrics never do.
+  level: "info"
   format: "json"                 # json or text
 observability:
   metrics_enabled: false         # serve Prometheus metrics at GET /metrics (unauthenticated; restrict at the network)

@@ -26,7 +26,7 @@ func TestTracingServerSpanAndLogIDs(t *testing.T) {
 	t.Cleanup(func() { otel.SetTracerProvider(prev) })
 
 	var buf bytes.Buffer
-	logger := NewLogger(&buf, config.Logging{Level: "info", Format: "json"})
+	logger := NewLogger(&buf, config.Logging{Level: "debug", Format: "json"})
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /things/{id}", func(w http.ResponseWriter, r *http.Request) {
 		_, child := StartSpan(r.Context(), "store.GetThing")
