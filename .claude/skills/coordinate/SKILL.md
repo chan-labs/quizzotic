@@ -18,6 +18,7 @@ Arguments: `$ARGUMENTS` — the milestone (`M0`…`M10`, or `FF` for the `Fast f
 - `docs/spec.md` exists. If not, stop and ask the maintainer.
 - The `todoist` MCP server is connected (`/mcp`). If not, stop and say how to add it.
 - Run `mise run doctor` and keep its output. Pass it to every subagent you dispatch, so none of them has to rediscover what this machine lacks (e.g. "docker MISSING" means rely on CI's `test (postgres)` job; a missing `workflow` scope means workflow changes can't be pushed). Stop if it exits non-zero.
+- The pending file for tracker or messaging outages (section 3b) has a path outside every worktree; take it from `CLAUDE.local.md` or pick one, and put it in every lane brief.
 - `gh` is pinned in `mise.toml`; call it as `mise exec -- gh` (it may not be on `PATH`). `mise exec -- gh auth status` succeeds and the repo has a GitHub remote. **M0 exception:** if there is no repo yet, M0.1 creates it (`mise exec -- gh repo create quizzotic --public --source . --push`) before anything else is dispatched.
 
 ## 1. Load the milestone
@@ -64,11 +65,30 @@ Sometimes the coordinator hands tasks to separate executor sessions ("lanes"), e
 2. **Lanes never share files.** Give each lane tasks whose files don't overlap with any other lane's. Tasks that refactor shared files (`internal/server/server.go`, `api/openapi.yaml`, this skill, CI workflows) go to one lane, run in order, or wait until the other lanes' PRs merge.
 3. **One worktree per task.** A lane branches each task from a fresh `origin/main` with `git worktree add ../qz-<lane>-<task> -b <branch> origin/main`, and never checks out a branch in the shared main checkout. Stash is shared across worktrees, so it uses temporary WIP commits instead. Once a task's PR merges, it removes the worktree with `git worktree remove`.
 4. **Parallel tooling.** `.golangci.yml` sets `run.allow-parallel-runners`, so `mise run lint` in several worktrees at once no longer fails with "parallel golangci-lint is running". If that error comes back, check the worktree's `.golangci.yml` for the setting: a worktree created before FF.106 merged lacks it, so merge `main` into that branch. Go's build and test caches are safe to share. Long runs (`mise run test ::: lint`) go in the background.
-5. **The brief carries the machine facts.** Pass every lane the `mise run doctor` output and the facts from `CLAUDE.local.md`: how to call `gh`, the git identity, missing docker. That way no lane has to rediscover them. Name the tracker tasks by ID, in order, and give the exact tracker comment for any task that ends `needs-human`.
+5. **The brief carries the machine facts.** Pass every lane the `mise run doctor` output and the facts from `CLAUDE.local.md`: how to call `gh`, the git identity, missing docker. That way no lane has to rediscover them. Name the tracker tasks by ID, in order, paste each task's full **Build** and **Done when** into the brief (a lane never needs the tracker to start, section 3b), and give the exact tracker comment for any task that ends `needs-human`.
 6. **Review agent.** A lane started outside the repository may not have the `quizzotic-reviewer` agent type registered. In that case it runs a fresh general-purpose subagent told to read and follow `.claude/agents/quizzotic-reviewer.md`. That still counts as the fresh review step 2 requires.
 7. **Be lean.** Run one full `mise run test ::: lint` per change, not one per edit. Give a clean diff one reviewer pass. Don't re-run the full suite after a review that changed nothing.
-8. **Blocker rule.** If the same failure happens 3 or more times (a red check, a tool error or timeout, a non-git refusal), the lane stops retrying. Git refusals (signing, push, the 1Password agent) are never retried: stop at once and report the exact refusal (`AGENTS.md` rule 10). It files `BLOCKER: <task id> <what failed>` with the `needs-human` label in the tracker's "For Human; Don't block work" section, then moves to its next task. If the tracker itself is unreachable, it keeps working on the code and puts every tracker update it owes (PR links, verdicts, completions, labels) in its final report so the coordinator can post them.
-9. **Report.** For each task, a lane's final report gives the PR link, the PR state, the tracker status, and anything that cost repeated effort. The coordinator checks each report against `origin/main` and the PR before recording it (section 6, step 2).
+8. **Blocker rule.** If the same failure happens 3 or more times (a red check, a tool error or timeout, a non-git refusal), the lane stops retrying. Git refusals (signing, push, the 1Password agent) are never retried: stop at once and report the exact refusal (`AGENTS.md` rule 10). It files `BLOCKER: <task id> <what failed>` with the `needs-human` label in the tracker's "For Human; Don't block work" section, then moves to its next task. If the tracker or messaging host is unreachable, follow section 3b.
+9. **Report.** For each task, a lane's final report gives the PR link, the PR state, the tracker status, every update it still owes (section 3b), and anything that cost repeated effort. The coordinator checks each report against `origin/main` and the PR before recording it (section 6, step 2).
+
+## 3b. Tracker or messaging outage
+
+Lanes keep working when the tracker (Todoist) or the messaging host (the session-to-session `SendMessage` tools) is down. This extends rule 8 of section 3a.
+
+1. **Nothing to fetch.** A lane never needs the tracker to start: the brief carries each task's full **Build** and **Done when** (section 3a, rule 5).
+2. **Stop retrying after 2.** For tracker and messaging-host calls, 2 consecutive timeouts or connection errors replace rule 8's threshold of 3. The lane stops calling that host, appends everything it owes to the pending file, and keeps working with `git` and `gh`. Git refusals still stop the lane at once (rule 8). A BLOCKER that can't be filed goes in as a `create` entry (see the format).
+3. **Where the pending file lives.** It must be outside every worktree, so the coordinator can find it: an absolute path in a notes file that `CLAUDE.local.md` names. The coordinator confirms that path exists at preflight (section 0), picks one if `CLAUDE.local.md` names none, and always repeats it in the lane brief. It is never committed.
+4. **Format.** One line per owed update, appended by single-line writes and never rewritten by a lane (so several lanes can share the file). The text is everything after the third `|`, with line breaks written as `\n`:
+
+   ```
+   pending | <task id> | <action: comment, complete, label or create> | <text>
+   ```
+
+   - `comment`: the text is the comment. A task that needs a comment and a completion gets a `comment` line, then a `complete` line (empty text).
+   - `label`: the text is the label name.
+   - `create`: the text is the new task's name, then ` || `, then its section, labels and description, e.g. a `BLOCKER:` task with the `needs-human` label.
+5. **Drain.** When the host answers again, the coordinator reads the file, checks each `pending` line against `origin/main` and the PR (section 6, step 2), applies the ones still true in order, and rewrites each line's first field to `applied` (or `dropped` if it was stale).
+6. **Report.** A lane's final report always lists the updates it owes, whether or not they are in the file (section 3a, rule 9).
 
 ## 4. Stop conditions
 
