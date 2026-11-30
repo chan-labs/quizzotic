@@ -102,3 +102,17 @@ Run this when the maintainer asks, or after several milestones finish. Skip sect
 6. **File:** add follow-ups to the `Fast follow` Todoist section with the next `FF.<n>` ID and **Source**, **Build** and **Done when** lines. Group small related items into one task, and skip duplicates. Label anything needing a decision, a settings change or a real-world check `needs-human`.
 7. **Sort, then dispatch on approval:** once the maintainer agrees, move each task to its milestone section and hand it to that milestone's coordinator. Anything left over gets its own session. Items that change a coordinator's own in-flight work go first; refactors of shared files wait until those PRs merge. Hold worktree cleanup until no coordinator is running.
 8. **Close the loop:** turn every process fix that's accepted into a rule here, in `AGENTS.md` or in the agent docs, so the next run inherits it instead of relying on a brief.
+
+## 7. Intake (maintainer requests)
+
+The maintainer files their own requests in the tracker's `Intake` section, labelled `intake`. When the maintainer asks for something in chat, file it there too, so there is one record. At the start of every round or retro, triage each open Intake task before planning other work. Then give it exactly one track label, replacing `intake`:
+
+- **`ready`**: small and clear (a bug, a contained change). Write **Build** and **Done when**, file it as the next `FF.<n>` in `Fast follow` (complete the Intake task with a comment naming the new ID), and schedule it like any other task.
+- **`research`**: the problem is clear, the approach isn't. Run one read-only lane or subagent, on a cheaper model where possible. It posts a proposal as a comment on the task: options, tradeoffs, a recommendation and a rough size. Then wait for the maintainer's reply or `approved` label before filing it as `ready`.
+- **`discuss`**: it needs the maintainer's judgment (product direction, data model, UX, a new dependency). Post 2–4 concrete questions as a comment. A longer discussion happens in a dedicated design session, not the coordinator's. The outcome is a plan in the task description or a draft PR against `docs/spec.md`, which the maintainer merges.
+
+Rules:
+- If the maintainer already put a track label on a task, skip triage for it.
+- **Approval gate:** nothing that changes the spec, the schema, user-visible behavior or dependencies is dispatched without the maintainer's `approved` label, whatever its track.
+- Split a large request into several `FF.<n>` tasks so one task = one PR still holds.
+- The report (section 5) lists each Intake task that was triaged, its track, and what it is waiting on.
