@@ -18,6 +18,7 @@ Arguments: `$ARGUMENTS` — the milestone (`M0`…`M10`, or `FF` for the `Fast f
 - `docs/spec.md` exists. If not, stop and ask the maintainer.
 - The `todoist` MCP server is connected (`/mcp`). If not, stop and say how to add it.
 - Run `mise run doctor` and keep its output. Pass it to every subagent you dispatch, so none of them has to rediscover what this machine lacks (e.g. "docker MISSING" means rely on CI's `test (postgres)` job; a missing `workflow` scope means workflow changes can't be pushed). Stop if it exits non-zero.
+- The pending file for tracker or messaging outages (section 3b) has a path outside every worktree; take it from `CLAUDE.local.md` or pick one, and put it in every lane brief.
 - `gh` is pinned in `mise.toml`; call it as `mise exec -- gh` (it may not be on `PATH`). `mise exec -- gh auth status` succeeds and the repo has a GitHub remote. **M0 exception:** if there is no repo yet, M0.1 creates it (`mise exec -- gh repo create quizzotic --public --source . --push`) before anything else is dispatched.
 
 ## 1. Load the milestone
@@ -72,19 +73,22 @@ Sometimes the coordinator hands tasks to separate executor sessions ("lanes"), e
 
 ## 3b. Tracker or messaging outage
 
-Lanes keep working when Todoist or the messaging host is down. This extends rule 8 of section 3a.
+Lanes keep working when the tracker (Todoist) or the messaging host (the session-to-session `SendMessage` tools) is down. This extends rule 8 of section 3a.
 
-1. **Nothing to fetch.** The coordinator pastes each task's full **Build** and **Done when** into the lane brief, so a lane never needs the tracker to start.
-2. **Stop retrying after 2.** After 2 consecutive tool timeouts or connection errors from the tracker or messaging host, the lane stops calling it. It appends everything it owes to the pending file and keeps working with `git` and `gh`. The pending file is a gitignored or out-of-repo notes file whose location `CLAUDE.local.md` names (the lane's brief repeats it). It is never committed.
-3. **Format.** One line per owed update, appended and never rewritten by the lane:
+1. **Nothing to fetch.** A lane never needs the tracker to start: the brief carries each task's full **Build** and **Done when** (section 3a, rule 5).
+2. **Stop retrying after 2.** For tracker and messaging-host calls, 2 consecutive timeouts or connection errors replace rule 8's threshold of 3. The lane stops calling that host, appends everything it owes to the pending file, and keeps working with `git` and `gh`. Git refusals still stop the lane at once (rule 8). A BLOCKER that can't be filed goes in as a `create` entry (see the format).
+3. **Where the pending file lives.** It must be outside every worktree, so the coordinator can find it: an absolute path in a notes file that `CLAUDE.local.md` names. The coordinator confirms that path exists at preflight (section 0), picks one if `CLAUDE.local.md` names none, and always repeats it in the lane brief. It is never committed.
+4. **Format.** One line per owed update, appended by single-line writes and never rewritten by a lane (so several lanes can share the file). The text is everything after the third `|`, with line breaks written as `\n`:
 
    ```
-   pending | <task id> | <action: comment, complete, label or create> | <text, with line breaks written as \n>
+   pending | <task id> | <action: comment, complete, label or create> | <text>
    ```
 
-   For a `complete`, the text is the comment to post with it. For a `label`, the text is the label name. The state is the first field.
-4. **Drain.** When the host answers again, the coordinator reads the file, applies each `pending` line in order and rewrites its first field to `applied`. It checks each against `origin/main` and the PR first (section 6, step 2) and drops what is already done or no longer true.
-5. **Report.** A lane's final report always lists the updates it owes, whether or not it wrote them to the file (section 3a, rule 9).
+   - `comment`: the text is the comment. A task that needs a comment and a completion gets a `comment` line, then a `complete` line (empty text).
+   - `label`: the text is the label name.
+   - `create`: the text is the new task's name, then ` || `, then its section, labels and description, e.g. a `BLOCKER:` task with the `needs-human` label.
+5. **Drain.** When the host answers again, the coordinator reads the file, checks each `pending` line against `origin/main` and the PR (section 6, step 2), applies the ones still true in order, and rewrites each line's first field to `applied` (or `dropped` if it was stale).
+6. **Report.** A lane's final report always lists the updates it owes, whether or not they are in the file (section 3a, rule 9).
 
 ## 4. Stop conditions
 
