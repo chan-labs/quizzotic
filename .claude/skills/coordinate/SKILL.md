@@ -77,7 +77,7 @@ Sometimes the coordinator hands tasks to separate executor sessions ("lanes"), e
 - **Waiting on the maintainer** (unmerged PRs without `--auto-merge`, or `needs-human` checks): keep going on whatever else is ready; when nothing is ready, stop.
 - **Never end a turn with an armed PR that is behind `main`** (unless the merge queue is on for `main`; it tests against the latest `main` itself). Plain auto-merge does not update the branch. Merge `main` in (running the local tests per step 3.6) and keep a watcher running, or say plainly in the report that the PR is armed but behind and will not merge by itself.
 - If git (signing, push, the 1Password agent) is refused or fails, stop and report the exact refusal; see `AGENTS.md` rule 10. Tell every subagent the same.
-- Never add a dependency outside the allowed list, never edit `docs/spec.md`, never push to `main` directly.
+- Never add a dependency outside the allowed list, never edit `docs/spec.md` (except a draft PR the maintainer merges, section 7), never push to `main` directly.
 
 ## 5. Report
 
@@ -105,11 +105,11 @@ Run this when the maintainer asks, or after several milestones finish. Skip sect
 
 ## 7. Intake (maintainer requests)
 
-The maintainer files their own requests in the tracker's `Intake` section, labelled `intake`. When the maintainer asks for something in chat, file it there too, so there is one record. At the start of every round or retro, triage each open Intake task before planning other work. Then give it exactly one track label, replacing `intake`:
+The maintainer files their own requests in the tracker's `Intake` section, labelled `intake`. When the maintainer asks for something in chat, file it there too, so there is one record. At the start of every coordinator run (a milestone run, a retro, or a round of `Fast follow` lanes), triage each open Intake task before planning other work. Then give it exactly one track label, replacing `intake`:
 
-- **`ready`**: small and clear (a bug, a contained change). Write **Build** and **Done when**, file it as the next `FF.<n>` in `Fast follow` (complete the Intake task with a comment naming the new ID), and schedule it like any other task.
-- **`research`**: the problem is clear, the approach isn't. Run one read-only lane or subagent, on a cheaper model where possible. It posts a proposal as a comment on the task: options, tradeoffs, a recommendation and a rough size. Then wait for the maintainer's reply or `approved` label before filing it as `ready`.
-- **`discuss`**: it needs the maintainer's judgment (product direction, data model, UX, a new dependency). Post 2–4 concrete questions as a comment. A longer discussion happens in a dedicated design session, not the coordinator's. The outcome is a plan in the task description or a draft PR against `docs/spec.md`, which the maintainer merges.
+- **`ready`**: small and clear (a bug, a contained change). Write **Build** and **Done when**, file it as the next `FF.<n>` in `Fast follow` (complete the Intake task with a comment naming the new ID), and schedule it like any other task: the coordinator that triaged it dispatches it itself, or it is sorted per section 6 step 7. If the Intake task carried `approved`, the new task copies it.
+- **`research`**: the problem is clear, the approach isn't. Run one read-only lane or subagent, on a cheaper model where possible. It posts a proposal as a comment on the task: options, tradeoffs, a recommendation and a rough size. Then wait before filing it as `ready`: a reply from the maintainer is enough when nothing in the approval gate below changes; otherwise wait for the `approved` label.
+- **`discuss`**: it needs the maintainer's judgment (product direction, data model, UX, a new dependency). Add `needs-human` too, and post 2–4 concrete questions as a comment. A longer discussion happens in a dedicated design session, not the coordinator's. The outcome is a plan in the task description or a draft PR against `docs/spec.md`, written by that design session (not the coordinator), which the maintainer merges.
 
 Rules:
 - If the maintainer already put a track label on a task, skip triage for it.
