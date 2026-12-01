@@ -9,7 +9,7 @@ Each option contains:
 
 The `-dark` files are for dark backgrounds. All files are flat, hand-written SVG with a `viewBox` and a `<title>`, no external fonts or images.
 
-**Wordmark note:** the text is live SVG text using the system font stack `Inter, 'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif` (bold), with `textLength` pinned so the width stays stable across fonts. It is not converted to paths; do that (or pick a typeface) once an option is chosen.
+**Wordmark note:** the "Quizzotic" wordmark is outlined: it is a `<path>` of glyph outlines, not live text, so no font needs to be installed to render it. The glyphs are Inter Bold (OFL-licensed) at 38 px with -0.5 letter-spacing and font kerning, stretched to a 176-unit width, positioned at x=80, baseline y=45. To regenerate or change it, shape the text with HarfBuzz and emit the outlines with fontTools using the static Inter Bold from the official rsms/inter release; the font files are not kept in the repository.
 
 ## Options
 
