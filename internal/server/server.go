@@ -95,14 +95,14 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, opts Opti
 		}
 	}()
 
-	st, err := driver.Open(ctx, cfg.Storage.URL)
+	db, err := driver.Open(ctx, cfg.Storage.URL)
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
 	}
-	defer func() { _ = st.Close() }()
+	defer func() { _ = db.Close() }()
 
 	if cfg.Storage.AutoMigrate {
-		applied, err := st.Migrate(ctx)
+		applied, err := db.Migrate(ctx)
 		if err != nil {
 			return fmt.Errorf("migrate: %w", err)
 		}
@@ -110,7 +110,7 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, opts Opti
 	}
 
 	// storage.seed is keyed, so applying it on every start is safe.
-	skipped, err := seedrun.Startup(ctx, st, cfg.Storage.Seed, func(spec string, r seed.Report) {
+	skipped, err := seedrun.Startup(ctx, db, cfg.Storage.Seed, func(spec string, r seed.Report) {
 		logger.Info("seed applied", slog.String("source", spec),
 			slog.Int("created", r.Tags.Created+r.Problems.Created+r.Quizzes.Created),
 			slog.Int("updated", r.Tags.Updated+r.Problems.Updated+r.Quizzes.Updated))
@@ -121,6 +121,17 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, opts Opti
 	if skipped != nil {
 		logger.Warn("seed skipped; run `quizzotic admin seed` or restart once it can pick an owner",
 			slog.String("reason", skipped.Error()))
+	}
+
+	// The store is decided once, before any goroutine captures it: the sweeps,
+	// the snapshotter and the handler all share st, and nothing reassigns it.
+	// db stays the unwrapped store so the deferred Close reaches the driver.
+	st := db
+	var hopts []HandlerOption
+	if cfg.Observability.MetricsEnabled {
+		m := platform.NewMetrics()
+		st = instrumentStore(db, m)
+		hopts = append(hopts, WithMetrics(m))
 	}
 
 	// Expired idempotency records are ignored on read; the sweep reclaims them.
@@ -173,16 +184,11 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, opts Opti
 	}
 	idp := auth.NewProvider(cfg.Auth.Issuers[0].Issuer, provOpts...)
 
-	hopts, err := authOptions(cfg, logger, st, idp, opts.HTTPClient)
+	authOpts, err := authOptions(cfg, logger, st, idp, opts.HTTPClient)
 	if err != nil {
 		return err
 	}
-
-	if cfg.Observability.MetricsEnabled {
-		m := platform.NewMetrics()
-		st = instrumentStore(st, m)
-		hopts = append(hopts, WithMetrics(m))
-	}
+	hopts = append(hopts, authOpts...)
 	hopts = append(hopts, WithScheduling(cfg.Scheduling))
 
 	readTimeout := ReadTimeout

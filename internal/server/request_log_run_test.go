@@ -58,6 +58,7 @@ func requestLines(t *testing.T, level string, paths []string) (map[string]map[st
 	}
 	cfg.Storage.URL = "sqlite://" + filepath.Join(t.TempDir(), "q.db")
 	cfg.Logging.Level = level
+	cfg.Observability.MetricsEnabled = true
 	// A web client secret mounts /auth/login; the IdP below advertises no
 	// authorization endpoint, so starting a login fails with a 5xx.
 	cfg.Auth.Issuers[0].Clients[0].Secret = "s3cret"
@@ -130,9 +131,7 @@ func requestLines(t *testing.T, level string, paths []string) (map[string]map[st
 	return lines, statuses
 }
 
-// /metrics is left out: it is a RootRoute (covered in internal/platform), and
-// enabling it here would trip a pre-existing race in Run.
-var requestLogPaths = []string{"/healthz", "/readyz", "/api/v1/openapi.yaml", "/auth/login"}
+var requestLogPaths = []string{"/healthz", "/readyz", "/metrics", "/api/v1/openapi.yaml", "/auth/login"}
 
 func TestRequestLogQuietAtDefaultLevel(t *testing.T) {
 	lines, statuses := requestLines(t, "info", requestLogPaths)
@@ -142,7 +141,7 @@ func TestRequestLogQuietAtDefaultLevel(t *testing.T) {
 	if statuses["/auth/login"] < 500 {
 		t.Fatalf("/auth/login status = %d, want a 5xx", statuses["/auth/login"])
 	}
-	for _, p := range []string{"/healthz", "/readyz", "/api/v1/openapi.yaml"} {
+	for _, p := range []string{"/healthz", "/readyz", "/metrics", "/api/v1/openapi.yaml"} {
 		if l, ok := lines[p]; ok {
 			t.Errorf("GET %s logged at info level: %v", p, l)
 		}
@@ -158,7 +157,7 @@ func TestRequestLogQuietAtDefaultLevel(t *testing.T) {
 
 func TestRequestLogDebugLevel(t *testing.T) {
 	lines, statuses := requestLines(t, "debug", requestLogPaths)
-	for _, p := range []string{"/healthz", "/readyz"} {
+	for _, p := range []string{"/healthz", "/readyz", "/metrics"} {
 		if l, ok := lines[p]; ok {
 			t.Errorf("probe GET %s logged at debug level: %v", p, l)
 		}
