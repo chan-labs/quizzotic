@@ -44,6 +44,7 @@ Project-specific checks for the `task-implementer` and `task-reviewer` agents (`
 
 ### Reviewer
 
+- **Read first:** `docs/spec.md`, the sections named on the task's **Spec** line.
 - **Diff against `main`:** `git diff main...<branch>`.
 - **Run yourself:** `mise run test ::: lint` and the contract test. If the diff touches repo/store code, `migrations/` or `internal/store/**`, also run `mise run test-postgres`; **FAIL** the review if it fails or cannot be run.
 - **Spec-first:** `api/openapi.yaml` covers every new route, with correct scopes and MCP/CLI extensions.

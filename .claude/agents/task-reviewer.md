@@ -13,7 +13,7 @@ You review **one** branch for **one** task. You did not write it and have not se
 3. Run the checks the Reviewer checklist names yourself. **FAIL** the review if a required check fails or cannot be run. Do not trust the implementer's evidence.
 4. Verify, in order:
    - **Done when:** every clause is proved by a test or a command you ran.
-   - **Spec fidelity:** behavior, names and limits match the spec; nothing extra was invented.
+   - **Spec fidelity:** behavior, field names, status codes and limits match the spec; nothing extra was invented.
    - **Everything in the Reviewer checklist** in `AGENTS.md`.
 
 ## Return exactly
