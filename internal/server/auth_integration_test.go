@@ -50,6 +50,7 @@ type fakeIDP struct {
 
 	mu     sync.Mutex
 	nonces map[string]string // authorization code -> nonce
+	webSub string            // subject of the next browser login
 }
 
 func newFakeIDP(t *testing.T) *fakeIDP {
@@ -59,7 +60,7 @@ func newFakeIDP(t *testing.T) *fakeIDP {
 		t.Fatal(err)
 	}
 	_, other, _ := ed25519.GenerateKey(rand.Reader)
-	f := &fakeIDP{t: t, priv: priv, other: other, nonces: map[string]string{}}
+	f := &fakeIDP{t: t, priv: priv, other: other, nonces: map[string]string{}, webSub: "web-sub"}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{
@@ -76,13 +77,14 @@ func newFakeIDP(t *testing.T) *fakeIDP {
 		_ = r.ParseForm()
 		f.mu.Lock()
 		nonce, ok := f.nonces[r.PostForm.Get("code")]
+		webSub := f.webSub
 		f.mu.Unlock()
 		if !ok {
 			http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
 			return
 		}
 		id := f.sign(f.priv, map[string]any{
-			"iss": f.srv.URL, "sub": "web-sub", "aud": itWebClient, "nonce": nonce,
+			"iss": f.srv.URL, "sub": webSub, "aud": itWebClient, "nonce": nonce,
 			"exp": time.Now().Add(time.Hour).Unix(), "name": "Web User", "email": "web@example.com",
 		})
 		_ = json.NewEncoder(w).Encode(map[string]string{"id_token": id, "access_token": "unused", "token_type": "Bearer"})
