@@ -221,7 +221,11 @@ func (w *Web) opsView(ctx context.Context, owner domain.ID, highlight, pendingCu
 }
 
 func (w *Web) renderOps(rw http.ResponseWriter, r *http.Request, status int, owner domain.ID, highlight, notice, errMsg string) {
-	d, err := w.opsView(r.Context(), owner, highlight, r.URL.Query().Get(pendingCursorParam))
+	cursor := r.URL.Query().Get(pendingCursorParam)
+	if _, err := domain.ParseID(cursor); err != nil {
+		cursor = "" // a missing or mangled cursor shows the first page
+	}
+	d, err := w.opsView(r.Context(), owner, highlight, cursor)
 	if err != nil {
 		w.fail(rw, err)
 		return

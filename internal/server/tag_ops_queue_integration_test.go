@@ -178,6 +178,10 @@ func TestTagOpsQueuePagesPendingOperations(t *testing.T) {
 	if !strings.Contains(first, "Rename Tag 00") || strings.Contains(first, "Rename Tag 51") {
 		t.Errorf("first page does not start with the oldest operation")
 	}
+	// A mangled cursor shows the first page rather than failing.
+	if code, bad := web.page(t, "/tag-operations?pending_after=garbage"); code != http.StatusOK || strings.Count(bad, `<article class="op`) != 50 {
+		t.Errorf("bad cursor = %d with %d operations, want the first page", code, strings.Count(bad, `<article class="op`))
+	}
 	code, second := web.page(t, html.UnescapeString(m[1]))
 	if code != http.StatusOK {
 		t.Fatalf("GET %s = %d", m[1], code)
