@@ -23,15 +23,17 @@ import (
 // hook is simply unset. There is deliberately no stand-in implementation.
 //
 // Contract for implementers:
-//   - It is called after the new setting has been committed, with the new
-//     effective retention, and only when the effective value actually changed.
-//   - It must recompute every card owned by userID using retention, and must
-//     be idempotent (a fold over attempts is), so a retry or
-//     `quizzotic admin rebuild` converges.
+//   - It is called after the new setting has been committed, and only when the
+//     effective value actually changed.
+//   - It must recompute every card owned by userID using the effective
+//     retention it reads inside its own transaction, not a value from the
+//     caller: concurrent updates may call it in a different order than they
+//     committed. It must be idempotent (a fold over attempts is).
 //   - If it returns an error, Service.Update returns that error even though
-//     the setting is already stored; the caller may retry the same update.
+//     the setting is already stored. Repeating the same update changes nothing
+//     and so does not recompute; `quizzotic admin rebuild` does.
 type RetentionRecomputer interface {
-	RecomputeCards(ctx context.Context, userID domain.ID, retention float64) error
+	RecomputeCards(ctx context.Context, userID domain.ID) error
 }
 
 // Service holds the settings rules.
@@ -110,7 +112,7 @@ func (s *Service) Update(ctx context.Context, userID domain.ID, o Overrides) (_ 
 		return Settings{}, err
 	}
 	if s.recomputer != nil && before.DesiredRetention != after.DesiredRetention {
-		if err := s.recomputer.RecomputeCards(ctx, userID, after.DesiredRetention); err != nil {
+		if err := s.recomputer.RecomputeCards(ctx, userID); err != nil {
 			return after, errors.Join(errors.New("settings: stored, but recomputing cards failed"), err)
 		}
 	}

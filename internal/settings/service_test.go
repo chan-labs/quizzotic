@@ -38,12 +38,19 @@ func (m memTx) InTx(_ context.Context, fn func(Repos) error) error {
 	return fn(Repos{Settings: m.r})
 }
 
+// recorder records the stored retention override (0 when unset) seen by each
+// recompute call.
 type recorder struct {
+	repo  *memRepo
 	calls []float64
 	err   error
 }
 
-func (r *recorder) RecomputeCards(_ context.Context, _ domain.ID, ret float64) error {
+func (r *recorder) RecomputeCards(_ context.Context, id domain.ID) error {
+	var ret float64
+	if r.repo != nil && r.repo.users[id].DesiredRetention != nil {
+		ret = *r.repo.users[id].DesiredRetention
+	}
 	r.calls = append(r.calls, ret)
 	return r.err
 }
@@ -130,7 +137,8 @@ func nan() float64 { var z float64; return z / z }
 
 func TestRetentionChangeTriggersRecompute(t *testing.T) {
 	rec := &recorder{}
-	svc, _, id := setup(t, WithRetentionRecomputer(rec))
+	svc, repo, id := setup(t, WithRetentionRecomputer(rec))
+	rec.repo = repo
 	ctx := t.Context()
 	f := func(v float64) *float64 { return &v }
 
@@ -149,7 +157,7 @@ func TestRetentionChangeTriggersRecompute(t *testing.T) {
 	if _, err := svc.Update(ctx, id, Overrides{}); err != nil {
 		t.Fatal(err)
 	}
-	if len(rec.calls) != 2 || rec.calls[1] != 0.90 {
+	if len(rec.calls) != 2 || rec.calls[1] != 0 {
 		t.Fatalf("calls = %v", rec.calls)
 	}
 	// An explicit override equal to the default is not a change.

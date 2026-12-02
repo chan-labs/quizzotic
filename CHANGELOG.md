@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Changing desired retention twice at nearly the same moment can no longer leave cards scheduled at the older value: the recompute now reads the stored setting in its own transaction.
+
 ### Changed
 
 - Read paths (metrics queries, user lookup, bearer provisioning when nothing changed, session, tag and quiz reads) now use read-only transactions (`store.Store.WithReadTx`; `BEGIN READ ONLY` on Postgres, a deferred `BEGIN` with `query_only` on SQLite), so SQLite reads no longer queue behind writers or each other for the write lock.
