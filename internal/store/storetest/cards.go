@@ -19,6 +19,7 @@ import (
 	"github.com/chan-labs/quizzotic/internal/problems"
 	"github.com/chan-labs/quizzotic/internal/review"
 	"github.com/chan-labs/quizzotic/internal/seed"
+	"github.com/chan-labs/quizzotic/internal/settings"
 	"github.com/chan-labs/quizzotic/internal/store"
 )
 
@@ -581,14 +582,21 @@ func runCardProjection(t *testing.T, newStore NewStore) {
 			f.clock.Advance(36 * time.Hour)
 		}
 		before, _ := f.card(p.ID)
-		if err := f.svc.RecomputeCards(f.ctx, f.user, 0.80); err != nil {
+		stored := 0.80
+		if err := f.s.Settings().Replace(f.ctx, f.user, settings.Overrides{DesiredRetention: &stored}); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.svc.RecomputeCards(f.ctx, f.user); err != nil {
 			t.Fatal(err)
 		}
 		lo, _ := f.card(p.ID)
 		if !lo.Due.After(before.Due) || lo.Reps != before.Reps || lo.Stability != before.Stability {
 			t.Errorf("0.80 retention should only push the due date out: before %+v after %+v", before, lo)
 		}
-		if _, err := f.svc.RebuildUser(f.ctx, f.user); err != nil { // back to the stored (default) retention
+		if err := f.s.Settings().Replace(f.ctx, f.user, settings.Overrides{}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.svc.RebuildUser(f.ctx, f.user); err != nil { // back to the default retention
 			t.Fatal(err)
 		}
 		if again, _ := f.card(p.ID); !reflect.DeepEqual(again, before) {

@@ -3,11 +3,15 @@
 package server_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
+	"net/url"
 	"reflect"
 	"testing"
 
 	"github.com/chan-labs/quizzotic/internal/domain"
+	"github.com/chan-labs/quizzotic/internal/problems"
 )
 
 func init() {
@@ -116,4 +120,38 @@ func TestAdminRebuild(t *testing.T) {
 			t.Errorf("anonymous = %d", r.code)
 		}
 	})
+}
+
+// Changing desired retention on the Settings page reschedules the user's cards
+// at the stored value.
+func TestSettingsRetentionRecomputesCards(t *testing.T) {
+	e := newITEnv(t)
+	web := e.webSession(t)
+	body := openBody("Retention recompute")
+	body["status"] = "live"
+	var p problems.View
+	web.mustJSON(t, "POST", "/api/v1/problems", body, http.StatusCreated, &p)
+	for range 2 {
+		web.mustJSON(t, "POST", "/api/v1/attempts", attemptBody(p, map[string]any{"text": "x"}, map[string]any{"rating": 4}), http.StatusCreated, nil)
+	}
+	sum := sha256.Sum256([]byte(web.cookie))
+	ws, err := e.st.WebSessions().GetByTokenHash(t.Context(), hex.EncodeToString(sum[:]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := e.st.Cards().Get(t.Context(), ws.UserID, p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, loc, page := web.formPost(t, "/settings", url.Values{"desired_retention": {"0.7"}})
+	if code != http.StatusSeeOther || loc != "/settings?saved=1" {
+		t.Fatalf("save settings = %d %q %s", code, loc, page)
+	}
+	after, err := e.st.Cards().Get(t.Context(), ws.UserID, p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !after.Due.After(before.Due) {
+		t.Errorf("due after lowering retention = %v, want later than %v", after.Due, before.Due)
+	}
 }

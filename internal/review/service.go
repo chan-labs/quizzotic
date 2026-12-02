@@ -275,11 +275,13 @@ func (s *Service) RebuildAll(ctx context.Context) (_ RebuildSummary, err error) 
 	return sum, nil
 }
 
-// RecomputeCards recomputes every card of the user with the given desired
-// retention. It implements settings.RetentionRecomputer: the settings service
-// calls it after a change of retention has been stored.
-func (s *Service) RecomputeCards(ctx context.Context, userID domain.ID, retention float64) (err error) {
+// RecomputeCards recomputes every card of the user with the desired retention
+// in effect when it runs, read inside its own transaction, so of several
+// recomputes the last one agrees with the stored setting. It implements
+// settings.RetentionRecomputer: the settings service calls it after a change
+// of retention has been stored.
+func (s *Service) RecomputeCards(ctx context.Context, userID domain.ID) (err error) {
 	ctx, end := platform.TraceMethod(ctx, "review.RecomputeCards")
 	defer end(&err)
-	return s.tx.InTx(ctx, func(sc Scope) error { return NewProjector(sc).Rebuild(ctx, userID, &retention) })
+	return s.tx.InTx(ctx, func(sc Scope) error { return NewProjector(sc).Rebuild(ctx, userID, nil) })
 }
