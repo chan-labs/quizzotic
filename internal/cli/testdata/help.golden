@@ -51,7 +51,7 @@ flags:
   --server
       server base URL (default $QUIZZOTIC_SERVER, then config.yaml, then http://localhost:8080)
   --set
-      set a body field: key=value (repeatable; dotted keys nest; values parse as JSON when valid)
+      set a body field: key=value (repeatable; dotted keys nest). A field the schema types as string keeps the raw text (2024 stays "2024"); any other field parses as a JSON literal (true, 12, null, ["x"]) or falls back to text
 
 Authentication: QUIZZOTIC_TOKEN, a headless client (QUIZZOTIC_CLIENT_ID + QUIZZOTIC_CLIENT_SECRET),
 or the stored login from "quizzotic login" (--agent for the agent login).
@@ -149,7 +149,7 @@ flags:
   --server
       server base URL (default $QUIZZOTIC_SERVER, then config.yaml, then http://localhost:8080)
   --set
-      set a body field: key=value (repeatable; dotted keys nest; values parse as JSON when valid)
+      set a body field: key=value (repeatable; dotted keys nest). A field the schema types as string keeps the raw text (2024 stays "2024"); any other field parses as a JSON literal (true, 12, null, ["x"]) or falls back to text
 
 Authentication: QUIZZOTIC_TOKEN, a headless client (QUIZZOTIC_CLIENT_ID + QUIZZOTIC_CLIENT_SECRET),
 or the stored login from "quizzotic login" (--agent for the agent login).
@@ -603,7 +603,7 @@ flags:
   --server
       server base URL (default $QUIZZOTIC_SERVER, then config.yaml, then http://localhost:8080)
   --set
-      set a body field: key=value (repeatable; dotted keys nest; values parse as JSON when valid)
+      set a body field: key=value (repeatable; dotted keys nest). A field the schema types as string keeps the raw text (2024 stays "2024"); any other field parses as a JSON literal (true, 12, null, ["x"]) or falls back to text
 
 Authentication: QUIZZOTIC_TOKEN, a headless client (QUIZZOTIC_CLIENT_ID + QUIZZOTIC_CLIENT_SECRET),
 or the stored login from "quizzotic login" (--agent for the agent login).
@@ -635,7 +635,7 @@ flags:
   --server
       server base URL (default $QUIZZOTIC_SERVER, then config.yaml, then http://localhost:8080)
   --set
-      set a body field: key=value (repeatable; dotted keys nest; values parse as JSON when valid)
+      set a body field: key=value (repeatable; dotted keys nest). A field the schema types as string keeps the raw text (2024 stays "2024"); any other field parses as a JSON literal (true, 12, null, ["x"]) or falls back to text
 
 Authentication: QUIZZOTIC_TOKEN, a headless client (QUIZZOTIC_CLIENT_ID + QUIZZOTIC_CLIENT_SECRET),
 or the stored login from "quizzotic login" (--agent for the agent login).
@@ -693,7 +693,7 @@ flags:
   --server
       server base URL (default $QUIZZOTIC_SERVER, then config.yaml, then http://localhost:8080)
   --set
-      set a body field: key=value (repeatable; dotted keys nest; values parse as JSON when valid)
+      set a body field: key=value (repeatable; dotted keys nest). A field the schema types as string keeps the raw text (2024 stays "2024"); any other field parses as a JSON literal (true, 12, null, ["x"]) or falls back to text
 
 Authentication: QUIZZOTIC_TOKEN, a headless client (QUIZZOTIC_CLIENT_ID + QUIZZOTIC_CLIENT_SECRET),
 or the stored login from "quizzotic login" (--agent for the agent login).
@@ -811,7 +811,7 @@ flags:
   --server
       server base URL (default $QUIZZOTIC_SERVER, then config.yaml, then http://localhost:8080)
   --set
-      set a body field: key=value (repeatable; dotted keys nest; values parse as JSON when valid)
+      set a body field: key=value (repeatable; dotted keys nest). A field the schema types as string keeps the raw text (2024 stays "2024"); any other field parses as a JSON literal (true, 12, null, ["x"]) or falls back to text
 
 table columns: score, id, type, prompt
 
@@ -871,7 +871,7 @@ flags:
   --server
       server base URL (default $QUIZZOTIC_SERVER, then config.yaml, then http://localhost:8080)
   --set
-      set a body field: key=value (repeatable; dotted keys nest; values parse as JSON when valid)
+      set a body field: key=value (repeatable; dotted keys nest). A field the schema types as string keeps the raw text (2024 stays "2024"); any other field parses as a JSON literal (true, 12, null, ["x"]) or falls back to text
 
 table columns: id, title, status
 
@@ -976,7 +976,7 @@ flags:
   --server
       server base URL (default $QUIZZOTIC_SERVER, then config.yaml, then http://localhost:8080)
   --set
-      set a body field: key=value (repeatable; dotted keys nest; values parse as JSON when valid)
+      set a body field: key=value (repeatable; dotted keys nest). A field the schema types as string keeps the raw text (2024 stays "2024"); any other field parses as a JSON literal (true, 12, null, ["x"]) or falls back to text
 
 Authentication: QUIZZOTIC_TOKEN, a headless client (QUIZZOTIC_CLIENT_ID + QUIZZOTIC_CLIENT_SECRET),
 or the stored login from "quizzotic login" (--agent for the agent login).
@@ -1005,7 +1005,7 @@ flags:
   --server
       server base URL (default $QUIZZOTIC_SERVER, then config.yaml, then http://localhost:8080)
   --set
-      set a body field: key=value (repeatable; dotted keys nest; values parse as JSON when valid)
+      set a body field: key=value (repeatable; dotted keys nest). A field the schema types as string keeps the raw text (2024 stays "2024"); any other field parses as a JSON literal (true, 12, null, ["x"]) or falls back to text
 
 Authentication: QUIZZOTIC_TOKEN, a headless client (QUIZZOTIC_CLIENT_ID + QUIZZOTIC_CLIENT_SECRET),
 or the stored login from "quizzotic login" (--agent for the agent login).
@@ -1081,7 +1081,7 @@ flags:
   --server
       server base URL (default $QUIZZOTIC_SERVER, then config.yaml, then http://localhost:8080)
   --set
-      set a body field: key=value (repeatable; dotted keys nest; values parse as JSON when valid)
+      set a body field: key=value (repeatable; dotted keys nest). A field the schema types as string keeps the raw text (2024 stays "2024"); any other field parses as a JSON literal (true, 12, null, ["x"]) or falls back to text
 
 Authentication: QUIZZOTIC_TOKEN, a headless client (QUIZZOTIC_CLIENT_ID + QUIZZOTIC_CLIENT_SECRET),
 or the stored login from "quizzotic login" (--agent for the agent login).
@@ -1254,7 +1254,7 @@ flags:
   --server
       server base URL (default $QUIZZOTIC_SERVER, then config.yaml, then http://localhost:8080)
   --set
-      set a body field: key=value (repeatable; dotted keys nest; values parse as JSON when valid)
+      set a body field: key=value (repeatable; dotted keys nest). A field the schema types as string keeps the raw text (2024 stays "2024"); any other field parses as a JSON literal (true, 12, null, ["x"]) or falls back to text
 
 Authentication: QUIZZOTIC_TOKEN, a headless client (QUIZZOTIC_CLIENT_ID + QUIZZOTIC_CLIENT_SECRET),
 or the stored login from "quizzotic login" (--agent for the agent login).
@@ -1342,7 +1342,7 @@ flags:
   --server
       server base URL (default $QUIZZOTIC_SERVER, then config.yaml, then http://localhost:8080)
   --set
-      set a body field: key=value (repeatable; dotted keys nest; values parse as JSON when valid)
+      set a body field: key=value (repeatable; dotted keys nest). A field the schema types as string keeps the raw text (2024 stays "2024"); any other field parses as a JSON literal (true, 12, null, ["x"]) or falls back to text
 
 Authentication: QUIZZOTIC_TOKEN, a headless client (QUIZZOTIC_CLIENT_ID + QUIZZOTIC_CLIENT_SECRET),
 or the stored login from "quizzotic login" (--agent for the agent login).
@@ -1446,7 +1446,7 @@ flags:
   --server
       server base URL (default $QUIZZOTIC_SERVER, then config.yaml, then http://localhost:8080)
   --set
-      set a body field: key=value (repeatable; dotted keys nest; values parse as JSON when valid)
+      set a body field: key=value (repeatable; dotted keys nest). A field the schema types as string keeps the raw text (2024 stays "2024"); any other field parses as a JSON literal (true, 12, null, ["x"]) or falls back to text
 
 Authentication: QUIZZOTIC_TOKEN, a headless client (QUIZZOTIC_CLIENT_ID + QUIZZOTIC_CLIENT_SECRET),
 or the stored login from "quizzotic login" (--agent for the agent login).
@@ -1475,7 +1475,7 @@ flags:
   --server
       server base URL (default $QUIZZOTIC_SERVER, then config.yaml, then http://localhost:8080)
   --set
-      set a body field: key=value (repeatable; dotted keys nest; values parse as JSON when valid)
+      set a body field: key=value (repeatable; dotted keys nest). A field the schema types as string keeps the raw text (2024 stays "2024"); any other field parses as a JSON literal (true, 12, null, ["x"]) or falls back to text
 
 Authentication: QUIZZOTIC_TOKEN, a headless client (QUIZZOTIC_CLIENT_ID + QUIZZOTIC_CLIENT_SECRET),
 or the stored login from "quizzotic login" (--agent for the agent login).

@@ -235,3 +235,38 @@ func TestUsageErrors(t *testing.T) {
 		t.Error("IsResource wrong")
 	}
 }
+
+// A --set value for a schema-typed string field stays text; other fields
+// still parse as JSON literals, and big integers keep every digit.
+func TestSetKeepsStringsForStringFields(t *testing.T) {
+	srv, s := fake(t, 201, `{}`)
+	code, _, errOut := run(t, "", "", "problems", "create", "--server", srv.URL,
+		"--set", "type=open", "--set", "prompt=2024", "--set", "explanation=null", "--set", "source=1.0",
+		"--set", "payload.b=true", "--set", "payload.n=12345678901234567890", "--set", "payload.f=1.0")
+	if code != 0 {
+		t.Fatalf("code %d: %s", code, errOut)
+	}
+	want := `{"explanation":"null","payload":{"b":true,"f":1.0,"n":12345678901234567890},"prompt":"2024","source":"1.0","type":"open"}`
+	if s.body != want {
+		t.Errorf("body = %s, want %s", s.body, want)
+	}
+
+	if code, _, e := run(t, "", "", "quizzes", "create", "--server", srv.URL, "--set", "title=true"); code != 0 {
+		t.Fatal(e)
+	}
+	if s.body != `{"title":"true"}` {
+		t.Errorf("body = %s", s.body)
+	}
+}
+
+func TestDataKeepsBigIntegers(t *testing.T) {
+	srv, s := fake(t, 201, `{}`)
+	code, _, errOut := run(t, `{"payload":{"n":12345678901234567890}}`, "", "problems", "create",
+		"--server", srv.URL, "--data", "-", "--set", "type=open")
+	if code != 0 {
+		t.Fatalf("code %d: %s", code, errOut)
+	}
+	if want := `{"payload":{"n":12345678901234567890},"type":"open"}`; s.body != want {
+		t.Errorf("body = %s, want %s", s.body, want)
+	}
+}

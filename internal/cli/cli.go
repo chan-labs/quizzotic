@@ -223,7 +223,7 @@ func (c command) run(ctx context.Context, args []string, env Env) int {
 	var sets repeated
 	if op.Body != nil {
 		fs.StringVar(&data, "data", "", "request body: @file.json, or - for stdin")
-		fs.Var(&sets, "set", "set a body field: key=value (repeatable; dotted keys nest; values parse as JSON when valid)")
+		fs.Var(&sets, "set", "set a body field: key=value (repeatable; dotted keys nest). A field the schema types as string keeps the raw text (2024 stays \"2024\"); any other field parses as a JSON literal (true, 12, null, [\"x\"]) or falls back to text")
 	}
 	type param struct {
 		p    openapi.Parameter
@@ -289,7 +289,7 @@ func (c command) run(ctx context.Context, args []string, env Env) int {
 	var body []byte
 	if op.Body != nil {
 		var err error
-		if body, err = buildBody(data, sets, env.Stdin); err != nil {
+		if body, err = buildBody(op.Body.Schema, data, sets, env.Stdin); err != nil {
 			fmt.Fprintf(env.Stderr, "quizzotic: %v\n", err)
 			return 2
 		}
@@ -445,8 +445,10 @@ func (c command) usage(w io.Writer, fs *flag.FlagSet) {
 }
 
 // buildBody assembles the request body from --data and --set. It returns nil
-// when neither is given.
-func buildBody(data string, sets []string, stdin io.Reader) ([]byte, error) {
+// when neither is given. A --set value for a field the body schema types as
+// string stays raw text; any other value parses as a JSON literal when valid
+// (numbers keep their exact digits) and is text otherwise.
+func buildBody(schema map[string]any, data string, sets []string, stdin io.Reader) ([]byte, error) {
 	if data == "" && len(sets) == 0 {
 		return nil, nil
 	}
@@ -464,7 +466,7 @@ func buildBody(data string, sets []string, stdin io.Reader) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("--data: %w", err)
 		}
-		if err := json.Unmarshal(raw, &doc); err != nil {
+		if err := decodeJSON(raw, &doc); err != nil {
 			return nil, fmt.Errorf("--data: invalid JSON: %w", err)
 		}
 	}
@@ -481,17 +483,79 @@ func buildBody(data string, sets []string, stdin io.Reader) ([]byte, error) {
 			if !found || k == "" {
 				return nil, fmt.Errorf("--set %q: want key=value", s)
 			}
-			var val any
-			if json.Unmarshal([]byte(v), &val) != nil {
-				val = v
+			keys := strings.Split(k, ".")
+			var val any = v
+			if !schemaIsString(schema, keys) {
+				var parsed any
+				if decodeJSON([]byte(v), &parsed) == nil {
+					val = parsed
+				}
 			}
-			if err := setPath(obj, strings.Split(k, "."), val); err != nil {
+			if err := setPath(obj, keys, val); err != nil {
 				return nil, fmt.Errorf("--set %q: %w", s, err)
 			}
 		}
 		doc = obj
 	}
 	return json.Marshal(doc)
+}
+
+// decodeJSON decodes exactly one JSON value, keeping numbers as json.Number so
+// large integers and "1.0" survive unchanged.
+func decodeJSON(raw []byte, v any) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if err := dec.Decode(v); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return errors.New("unexpected data after the JSON value")
+	}
+	return nil
+}
+
+// schemaIsString reports whether the schema types the field at path as a
+// string. A path the schema does not describe reports false. Where oneOf,
+// anyOf or allOf branches describe the field, every branch that does must say
+// string.
+func schemaIsString(schema map[string]any, path []string) bool {
+	found, str := schemaStringKinds(schema, path)
+	return found > 0 && found == str
+}
+
+// schemaStringKinds counts the typed schemas found at path and how many of
+// them are plain strings.
+func schemaStringKinds(schema map[string]any, path []string) (found, str int) {
+	if len(path) == 0 {
+		switch t := schema["type"].(type) {
+		case string:
+			return 1, b2i(t == "string")
+		case []any:
+			return 1, b2i(len(t) == 1 && t[0] == "string")
+		}
+	} else if props, ok := schema["properties"].(map[string]any); ok {
+		if child, ok := props[path[0]].(map[string]any); ok {
+			f, s := schemaStringKinds(child, path[1:])
+			found, str = found+f, str+s
+		}
+	}
+	for _, key := range []string{"oneOf", "anyOf", "allOf"} {
+		branches, _ := schema[key].([]any)
+		for _, e := range branches {
+			if m, ok := e.(map[string]any); ok {
+				f, s := schemaStringKinds(m, path)
+				found, str = found+f, str+s
+			}
+		}
+	}
+	return found, str
+}
+
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 func setPath(obj map[string]any, keys []string, val any) error {

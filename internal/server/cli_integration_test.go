@@ -65,6 +65,21 @@ func TestCLIAgainstRealServer(t *testing.T) {
 		t.Fatalf("second create code %d: %s", code, errOut)
 	}
 
+	// Numeric- and bool-looking text for string fields reaches the server as
+	// strings (a JSON number there would be a 422).
+	code, out, errOut = runCLI(e.human, "problems", "create", "--server", e.srv.URL,
+		"--set", "type=open", "--set", "prompt=2024", "--set", "explanation=true", "--set", "payload.reference_answer=null")
+	if code != 0 {
+		t.Fatalf("string-looking create code %d: %s %s", code, out, errOut)
+	}
+	var typed struct {
+		Prompt      string `json:"prompt"`
+		Explanation string `json:"explanation"`
+	}
+	if err := json.Unmarshal([]byte(out), &typed); err != nil || typed.Prompt != "2024" || typed.Explanation != "true" {
+		t.Errorf("string-looking create out = %s (%v)", out, err)
+	}
+
 	code, out, errOut = runCLI(e.human, "problems", "list", "--server", e.srv.URL, "--tag", "fsrs", "--output", "table")
 	if code != 0 {
 		t.Fatalf("list code %d: %s", code, errOut)
