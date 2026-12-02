@@ -3,9 +3,12 @@
 package server_test
 
 import (
+	"fmt"
+	"html"
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -128,5 +131,63 @@ func TestTagOpsQueueShowsResultsAndRejected(t *testing.T) {
 	}
 	if r := pe.req(t, "GET", "/tag-operations/"+merge.ID, other, nil, nil); r.code != http.StatusNotFound {
 		t.Errorf("other owner get = %d", r.code)
+	}
+}
+
+// The queue page previews one page of pending operations and links to the
+// rest, through server.Run.
+func TestTagOpsQueuePagesPendingOperations(t *testing.T) {
+	idp := newFakeIDP(t)
+	pe, _ := startRunEnvWith(t, idp, filepath.Join(t.TempDir(), "q.db"), nil, func(cfg *config.Config) {
+		cfg.Auth.Issuers[0].Clients = append(cfg.Auth.Issuers[0].Clients,
+			config.Client{ID: itTagAgent, Kind: "agent", AllowedScopes: []string{"tags:read", "tags:write", "problems:read"}})
+	})
+	web := pe.itEnv.webSession(t)
+	const total = 52
+	for i := range total {
+		name := fmt.Sprintf("Tag %02d", i)
+		web.mustJSON(t, "POST", "/api/v1/tags", map[string]any{"name": name}, http.StatusCreated, nil)
+		web.agentCall(t, "POST", "/api/v1/tag-operations", map[string]any{"kind": "rename",
+			"payload": map[string]any{"tag": fmt.Sprintf("tag-%02d", i), "name": name + " renamed"}}, http.StatusCreated, nil)
+	}
+
+	// The API list bounds previews to the requested page too.
+	var apiPage opPageJSON
+	web.agentCall(t, "GET", "/api/v1/tag-operations?limit=10", nil, http.StatusOK, &apiPage)
+	if len(apiPage.Items) != 10 || apiPage.NextCursor == nil {
+		t.Fatalf("API page = %d items, cursor %v", len(apiPage.Items), apiPage.NextCursor)
+	}
+	for _, op := range apiPage.Items {
+		if op.Preview == nil {
+			t.Errorf("API item %s has no preview", op.ID)
+		}
+	}
+
+	code, first := web.page(t, "/tag-operations")
+	if code != http.StatusOK {
+		t.Fatalf("GET /tag-operations = %d", code)
+	}
+	if n := strings.Count(first, `<article class="op`); n != 50 {
+		t.Fatalf("first page has %d pending operations, want 50", n)
+	}
+	m := regexp.MustCompile(`href="(/tag-operations\?pending_after=[^"#]+)#pending-h">Show more`).FindStringSubmatch(first)
+	if m == nil {
+		t.Fatalf("first page has no link to more pending operations:\n%s", first)
+	}
+	// The oldest ask is on top; the second page holds the last two.
+	if !strings.Contains(first, "Rename Tag 00") || strings.Contains(first, "Rename Tag 51") {
+		t.Errorf("first page does not start with the oldest operation")
+	}
+	// A mangled cursor shows the first page rather than failing.
+	if code, bad := web.page(t, "/tag-operations?pending_after=garbage"); code != http.StatusOK || strings.Count(bad, `<article class="op`) != 50 {
+		t.Errorf("bad cursor = %d with %d operations, want the first page", code, strings.Count(bad, `<article class="op`))
+	}
+	code, second := web.page(t, html.UnescapeString(m[1]))
+	if code != http.StatusOK {
+		t.Fatalf("GET %s = %d", m[1], code)
+	}
+	if n := strings.Count(second, `<article class="op`); n != 2 || strings.Contains(second, "Show more") ||
+		!strings.Contains(second, "Rename Tag 50") || !strings.Contains(second, "Rename Tag 51") {
+		t.Errorf("second page has %d pending operations or the wrong ones:\n%s", n, second)
 	}
 }

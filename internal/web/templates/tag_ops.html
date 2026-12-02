@@ -34,6 +34,7 @@
   </div>
 </article>
 {{end}}
+{{if .MorePending}}<p><a href="{{.MorePending}}">Show more waiting operations</a></p>{{end}}
 {{else}}<p class="muted">Nothing is waiting. Agents propose splits, merges and renames here, and so do the forms above.</p>{{end}}
 </section>
 

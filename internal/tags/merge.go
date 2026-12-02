@@ -55,6 +55,12 @@ func (s *Service) Merge(ctx context.Context, ownerID domain.ID, in MergeInput) (
 // merge is Merge inside an open transaction, so an operation applier can
 // capture a snapshot and record the decision around it atomically.
 func (s *Service) merge(ctx context.Context, r Repos, ownerID domain.ID, in MergeInput) (MergeResult, error) {
+	return s.mergeKnown(ctx, r, ownerID, in, nil)
+}
+
+// mergeKnown is merge given the live problems of tags the caller has already
+// read (ascending, as ProblemIDs returns them); a tag not in known is read.
+func (s *Service) mergeKnown(ctx context.Context, r Repos, ownerID domain.ID, in MergeInput, known map[domain.ID][]domain.ID) (MergeResult, error) {
 	if len(in.Sources) == 0 || len(in.Sources) > maxMergeSources {
 		return MergeResult{}, platform.Validation("invalid merge", platform.FieldError{
 			Field: "sources", Detail: fmt.Sprintf("give 1 to %d tags", maxMergeSources)})
@@ -110,21 +116,18 @@ func (s *Service) merge(ctx context.Context, r Repos, ownerID domain.ID, in Merg
 	var affected []domain.ID
 	seenP := map[domain.ID]bool{}
 	for _, id := range ids {
-		for after := domain.Nil; ; {
-			page, err := r.Tags.ProblemIDs(ctx, ownerID, id, after, 500)
-			if err != nil {
+		page, ok := known[id]
+		if !ok {
+			var err error
+			if page, err = listProblems(ctx, r.Tags, ownerID, id); err != nil {
 				return MergeResult{}, err
 			}
-			for _, p := range page {
-				if !seenP[p] {
-					seenP[p] = true
-					affected = append(affected, p)
-				}
+		}
+		for _, p := range page {
+			if !seenP[p] {
+				seenP[p] = true
+				affected = append(affected, p)
 			}
-			if len(page) < 500 {
-				break
-			}
-			after = page[len(page)-1]
 		}
 	}
 	slices.SortFunc(affected, compareIDs)
