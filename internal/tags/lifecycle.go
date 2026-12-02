@@ -361,10 +361,25 @@ func (s *Service) runMerge(ctx context.Context, r Repos, ownerID domain.ID, raw 
 	if err != nil {
 		return runOut{}, err
 	}
-	res, err := s.merge(ctx, r, ownerID, in)
+	res, err := s.mergeKnown(ctx, r, ownerID, in, b.problems)
 	if err != nil {
 		return runOut{}, err
 	}
+	// A merged source holds no problems afterwards, and the target holds its
+	// own plus every source's: counted from the lists already read, so the
+	// run does not walk the tags' problems again.
+	b.after = map[domain.ID]int{}
+	for _, t := range res.Sources {
+		b.after[t.ID] = 0
+	}
+	union := map[domain.ID]bool{}
+	for _, id := range b.problems[res.Target.ID] {
+		union[id] = true
+	}
+	for _, id := range res.Affected {
+		union[id] = true
+	}
+	b.after[res.Target.ID] = len(union)
 	norm := MergeInput{Target: res.Target.ID.String()}
 	for _, t := range res.Sources {
 		norm.Sources = append(norm.Sources, t.ID.String())
@@ -430,14 +445,19 @@ func (s *Service) runSplit(ctx context.Context, r Repos, ownerID domain.ID, acto
 type before struct {
 	ids    []domain.ID // distinct existing tags the operation names
 	counts map[domain.ID]int
-	snap   Snapshot
+	// problems lists each tag's live problems, ascending, as read by begin.
+	problems map[domain.ID][]domain.ID
+	// after, when set for a tag, is its problem count once the operation has
+	// run, worked out from problems so finish need not read it again.
+	after map[domain.ID]int
+	snap  Snapshot
 }
 
 // begin resolves refs (those that exist), counts their problems and captures
 // the before-snapshot. Refs that do not resolve are left for the operation's
 // own validation to report.
 func (s *Service) begin(ctx context.Context, r Repos, ownerID domain.ID, refs []string) (before, error) {
-	b := before{counts: map[domain.ID]int{}}
+	b := before{counts: map[domain.ID]int{}, problems: map[domain.ID][]domain.ID{}}
 	for _, ref := range refs {
 		t, err := Resolve(ctx, r.Tags, ownerID, ref)
 		if errors.Is(err, ErrNotFound) {
@@ -450,9 +470,10 @@ func (s *Service) begin(ctx context.Context, r Repos, ownerID domain.ID, refs []
 			continue
 		}
 		b.ids = append(b.ids, t.ID)
-		if b.counts[t.ID], err = countProblems(ctx, r.Tags, ownerID, t.ID); err != nil {
+		if b.problems[t.ID], err = listProblems(ctx, r.Tags, ownerID, t.ID); err != nil {
 			return before{}, err
 		}
+		b.counts[t.ID] = len(b.problems[t.ID])
 	}
 	if len(b.ids) > 0 {
 		var err error
@@ -478,9 +499,11 @@ func (s *Service) finish(ctx context.Context, r Repos, ownerID domain.ID, b befo
 		if err != nil {
 			return runOut{}, err
 		}
-		n, err := countProblems(ctx, r.Tags, ownerID, id)
-		if err != nil {
-			return runOut{}, err
+		n, ok := b.after[id]
+		if !ok {
+			if n, err = countProblems(ctx, r.Tags, ownerID, id); err != nil {
+				return runOut{}, err
+			}
 		}
 		out.effect.Tags = append(out.effect.Tags, TagEffect{ID: id, Slug: t.Slug, Name: t.Name, Status: t.Status,
 			ProblemsBefore: b.counts[id], ProblemsAfter: n, Created: slices.Contains(created, id)})
@@ -489,15 +512,21 @@ func (s *Service) finish(ctx context.Context, r Repos, ownerID domain.ID, b befo
 }
 
 func countProblems(ctx context.Context, r Repo, ownerID, tagID domain.ID) (int, error) {
-	n := 0
+	ids, err := listProblems(ctx, r, ownerID, tagID)
+	return len(ids), err
+}
+
+// listProblems returns the tag's live problems, ascending.
+func listProblems(ctx context.Context, r Repo, ownerID, tagID domain.ID) ([]domain.ID, error) {
+	var out []domain.ID
 	for after := domain.Nil; ; {
 		page, err := r.ProblemIDs(ctx, ownerID, tagID, after, 500)
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
-		n += len(page)
+		out = append(out, page...)
 		if len(page) < 500 {
-			return n, nil
+			return out, nil
 		}
 		after = page[len(page)-1]
 	}
