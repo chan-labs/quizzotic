@@ -90,6 +90,20 @@ Lanes keep working when the tracker (Todoist) or the messaging host (the session
 5. **Drain.** When the host answers again, the coordinator reads the file, checks each `pending` line against `origin/main` and the PR (section 6, step 2), applies the ones still true in order, and rewrites each line's first field to `applied` (or `dropped` if it was stale).
 6. **Report.** A lane's final report always lists the updates it owes, whether or not they are in the file (section 3a, rule 9).
 
+## 3c. Closing a round
+
+A round is complete when every lane of the round has ended its last turn, each of its PRs is merged, closed or handed to the maintainer, and the coordinator has applied every tracker update the lanes owe (section 3b, step 5). Then, before starting the next round:
+
+1. **Retro digest.** Read each lane's final report, not only its latest note, and the round's discovery reports. In the round report, give a short table: item, which lanes hit it, how often, what it cost (fix rounds, stalls, manual coordinator work), and the proposed fix or the existing task it adds to. Cover repeated failures, tool timeouts, review fix rounds, lanes that stalled or went idle with work pending, anything a lane worked around, and what discovery looked at but didn't file. An item seen in 2 or more lanes, or in an earlier round too, gets a `Fast follow` task (section 6, step 6) or a comment on the task that already covers it. One-offs stay in the report. This is lighter than a full retro (section 6): don't run the app or tally CI unless an item needs it.
+2. **Archive the round's sessions.** Archive each session the round started, and any older finished session still listed, once it holds no critical state. Critical state is any of:
+   - the session is still running, or waiting on a question to the maintainer;
+   - a worktree it created has uncommitted changes, or commits on a branch that is neither merged nor pushed to an open PR;
+   - it owns an open PR that is not queued or set to auto-merge;
+   - it owes tracker updates that are not yet applied, in its report or the pending file;
+   - it is a design session holding a discussion the maintainer hasn't closed.
+   
+   Resolve what you can first: apply the owed updates, and remove worktrees that are clean and whose branch is merged (section 3a, rule 3). If critical state remains, don't archive that session. Raise it to the maintainer in the round report, naming the session, the state, and what archiving would lose. Never archive the coordinator itself or a session the maintainer started.
+
 ## 4. Stop conditions
 
 - **Spec conflict** reported by an implementer or reviewer: comment the conflict on the task, skip it and its dependents, continue with the rest.
@@ -105,7 +119,8 @@ Finish with a short summary:
 - tasks completed and PRs open (with links),
 - tasks blocked and why,
 - `needs-human` tasks with the exact manual step for each,
-- whether the milestone's exit task ("(Mx exit)") is done, and the next milestone to run (a `Fast follow` round has no exit task, so this line doesn't apply to it).
+- whether the milestone's exit task ("(Mx exit)") is done, and the next milestone to run (a `Fast follow` round has no exit task, so this line doesn't apply to it),
+- for a multi-lane round, the retro digest and the sessions archived or held back with their critical state (section 3c).
 
 Post the same summary as a comment on the milestone's exit task so it is visible in Todoist. A `Fast follow` round has no exit task: post it as a comment on the first `FF.<n>` task the round dispatched, or, if it dispatched none, give it in the coordinator's final message only.
 
