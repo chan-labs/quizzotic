@@ -234,6 +234,47 @@ func (s *Service) Get(ctx context.Context, ownerID, id domain.ID) (_ View, err e
 	return newView(p, v), nil
 }
 
+// GetMany returns the owner's problems among ids in the full view, in the
+// order of ids. A missing, deleted or another owner's ID, and a repeated ID
+// after its first, yield no view: callers compare lengths or look IDs up.
+// Up to GetManyChunk IDs cost one query.
+func (s *Service) GetMany(ctx context.Context, ownerID domain.ID, ids []domain.ID) (_ []View, err error) {
+	ctx, end := platform.TraceMethod(ctx, "problems.GetMany")
+	defer end(&err)
+	cur, err := s.repo.GetManyCurrent(ctx, ownerID, ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[domain.ID]View, len(cur))
+	for _, c := range cur {
+		byID[c.Problem.ID] = newView(c.Problem, c.Version)
+	}
+	out := make([]View, 0, len(cur))
+	for _, id := range ids {
+		if v, ok := byID[id]; ok {
+			out = append(out, v)
+			delete(byID, id)
+		}
+	}
+	return out, nil
+}
+
+// Exists returns the subset of ids that are the owner's non-deleted problems.
+// Up to GetManyChunk IDs cost one query, and no version is read.
+func (s *Service) Exists(ctx context.Context, ownerID domain.ID, ids []domain.ID) (_ map[domain.ID]bool, err error) {
+	ctx, end := platform.TraceMethod(ctx, "problems.Exists")
+	defer end(&err)
+	ps, err := s.repo.GetMany(ctx, ownerID, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[domain.ID]bool, len(ps))
+	for _, p := range ps {
+		out[p.ID] = true
+	}
+	return out, nil
+}
+
 // GetPrompt returns the owner's problem in the prompt view. MCQ choices are
 // shuffled afresh on every call when the payload says shuffle.
 func (s *Service) GetPrompt(ctx context.Context, ownerID, id domain.ID) (_ PromptView, err error) {

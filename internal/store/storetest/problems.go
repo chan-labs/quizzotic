@@ -3,6 +3,7 @@
 package storetest
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -501,6 +502,115 @@ func runProblems(t *testing.T, newStore NewStore) {
 		if got, err := s.Problems().LiveEpochs(ctx, b.ID); err != nil || len(got) != 1 ||
 			got[0] != (problems.LiveEpoch{ID: other.ID, Epoch: 2}) {
 			t.Fatalf("b's LiveEpochs = %+v err %v", got, err)
+		}
+	})
+
+	t.Run("get many", func(t *testing.T) {
+		s, a, b := setup(t)
+		t1 := t0.Add(time.Hour)
+		var live []problems.Problem
+		for range 3 {
+			live = append(live, create(t, s, a, problems.StatusLive))
+		}
+		draft := create(t, s, a, problems.StatusDraft)
+		deleted := create(t, s, a, problems.StatusLive)
+		if err := s.Problems().SoftDelete(ctx, a.ID, deleted.ID, t1); err != nil {
+			t.Fatal(err)
+		}
+		theirs := create(t, s, b, problems.StatusLive)
+		// A second version: GetManyCurrent must pair each problem with its current one.
+		if _, err := s.Problems().AppendVersion(ctx, a.ID, live[0].ID, extra(a, "Edited?", problems.ChangeMinor, t1)); err != nil {
+			t.Fatal(err)
+		}
+		missing := ids.New()
+
+		// Ask in reverse ID order with a repeat, a missing ID, a deleted one, another owner's.
+		want := []problems.Problem{live[0], live[1], live[2], draft}
+		slices.SortFunc(want, func(x, y problems.Problem) int { return bytes.Compare(x.ID[:], y.ID[:]) })
+		ask := []domain.ID{missing, theirs.ID, deleted.ID}
+		for i := len(want) - 1; i >= 0; i-- {
+			ask = append(ask, want[i].ID)
+		}
+		ask = append(ask, want[0].ID)
+
+		got, err := s.Problems().GetMany(ctx, a.ID, ask)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != len(want) {
+			t.Fatalf("GetMany = %d rows, want %d: %+v", len(got), len(want), got)
+		}
+		for i := range want {
+			if got[i].ID != want[i].ID || got[i].OwnerID != a.ID {
+				t.Fatalf("row %d = %v, want %v (ordered by ID)", i, got[i].ID, want[i].ID)
+			}
+		}
+		one, err := s.Problems().Get(ctx, a.ID, live[0].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range got {
+			if p.ID == live[0].ID && (p.CurrentVersion != 2 || !p.UpdatedAt.Equal(one.UpdatedAt) || p.Status != one.Status) {
+				t.Errorf("GetMany row %+v differs from Get %+v", p, one)
+			}
+		}
+
+		cur, err := s.Problems().GetManyCurrent(ctx, a.ID, ask)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(cur) != len(want) {
+			t.Fatalf("GetManyCurrent = %d rows, want %d", len(cur), len(want))
+		}
+		for i, c := range cur {
+			if c.Problem.ID != want[i].ID || c.Version.ProblemID != c.Problem.ID || c.Version.Version != c.Problem.CurrentVersion {
+				t.Fatalf("current %d = %+v / v%d", i, c.Problem.ID, c.Version.Version)
+			}
+			if c.Problem.ID == live[0].ID && c.Version.Prompt != "Edited?" {
+				t.Errorf("current version prompt = %q, want the edit", c.Version.Prompt)
+			}
+		}
+
+		// Another owner sees only theirs; none of a's IDs leak.
+		got, err = s.Problems().GetMany(ctx, b.ID, ask)
+		if err != nil || len(got) != 1 || got[0].ID != theirs.ID {
+			t.Fatalf("b's GetMany = %+v err %v", got, err)
+		}
+		// Nothing asked, nothing returned, no error.
+		if got, err = s.Problems().GetMany(ctx, a.ID, nil); err != nil || len(got) != 0 {
+			t.Fatalf("GetMany(nil) = %+v err %v", got, err)
+		}
+		if cur, err = s.Problems().GetManyCurrent(ctx, a.ID, []domain.ID{}); err != nil || len(cur) != 0 {
+			t.Fatalf("GetManyCurrent(empty) = %+v err %v", cur, err)
+		}
+	})
+
+	t.Run("get many spans chunks", func(t *testing.T) {
+		s, a, _ := setup(t)
+		n := problems.GetManyChunk*2 + 7
+		var want []domain.ID
+		err := s.WithTx(ctx, func(tx store.Store) error {
+			for range n {
+				p, v := mk(a, problems.StatusLive)
+				if err := tx.Problems().Create(ctx, a.ID, p, v); err != nil {
+					return err
+				}
+				want = append(want, p.ID)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		slices.Reverse(want)
+		got, err := s.Problems().GetMany(ctx, a.ID, want)
+		if err != nil || len(got) != n {
+			t.Fatalf("GetMany = %d rows, err %v, want %d", len(got), err, n)
+		}
+		for i := 1; i < len(got); i++ {
+			if bytes.Compare(got[i-1].ID[:], got[i].ID[:]) >= 0 {
+				t.Fatalf("rows %d and %d out of ID order", i-1, i)
+			}
 		}
 	})
 }

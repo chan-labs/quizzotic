@@ -32,7 +32,7 @@ type QuizService interface {
 // name a quiz's items and to offer problems to add.
 type QuizProblems interface {
 	List(ctx context.Context, ownerID domain.ID, q problems.ListQuery) (platform.PageResult[problems.View], error)
-	Get(ctx context.Context, ownerID, id domain.ID) (problems.View, error)
+	GetMany(ctx context.Context, ownerID domain.ID, ids []domain.ID) ([]problems.View, error)
 }
 
 // QuizSessions starts quiz sessions. *review.SessionService implements it.
@@ -189,18 +189,28 @@ func quizFormFrom(q quizzes.Quiz) quizForm {
 	return f
 }
 
-// nameItems fills in each row's prompt snippet.
+// nameItems fills in each row's prompt snippet with one problem lookup.
 func (w *Web) nameItems(ctx context.Context, owner domain.ID, f *quizForm) {
-	for i := range f.Items {
-		id, err := domain.ParseID(f.Items[i].ID)
-		if err == nil {
-			var v problems.View
-			if v, err = w.quiz.problems.Get(ctx, owner, id); err == nil {
-				f.Items[i].Snippet = snippet(v.Prompt, 100)
-				continue
+	ids := make([]domain.ID, 0, len(f.Items))
+	for _, it := range f.Items {
+		if id, err := domain.ParseID(it.ID); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	snippets := make(map[string]string, len(ids))
+	if len(ids) > 0 {
+		if views, err := w.quiz.problems.GetMany(ctx, owner, ids); err == nil {
+			for _, v := range views {
+				snippets[v.ID.String()] = snippet(v.Prompt, 100)
 			}
 		}
-		f.Items[i].Snippet = "(problem no longer available)"
+	}
+	for i := range f.Items {
+		if sn, ok := snippets[f.Items[i].ID]; ok {
+			f.Items[i].Snippet = sn
+		} else {
+			f.Items[i].Snippet = "(problem no longer available)"
+		}
 	}
 }
 
