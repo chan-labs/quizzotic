@@ -40,7 +40,12 @@ type opCard struct {
 type opsData struct {
 	Pending, Applied, Rejected []opCard
 	Notice, Error              string
+	// MorePending links to the next page of pending operations ("" on the last).
+	MorePending string
 }
+
+// pendingCursorParam is the query parameter that pages the pending list.
+const pendingCursorParam = "pending_after"
 
 func actorLabel(a domain.Actor) string {
 	if a.Kind == domain.ActorHuman {
@@ -67,13 +72,14 @@ func (w *Web) tagNames(ctx context.Context, owner domain.ID) (map[string]string,
 	return names, nil
 }
 
-// allOps loads every operation of the owner, with previews and results, one
-// page-sized call at a time (a single call for any realistic queue).
-func (w *Web) allOps(ctx context.Context, owner domain.ID) ([]tags.OpDetail, error) {
+// opsByStatus loads every operation of one status, one page-sized call at a
+// time. Only proposed operations run a dry-run preview, so this is for the
+// applied and rejected ones, whose results are stored.
+func (w *Web) opsByStatus(ctx context.Context, owner domain.ID, status tags.OpStatus) ([]tags.OpDetail, error) {
 	var out []tags.OpDetail
 	cursor := ""
 	for {
-		ops, next, err := w.tagops.ListOperationDetails(ctx, owner, "", platform.Page{Cursor: cursor, Limit: platform.MaxLimit})
+		ops, next, err := w.tagops.ListOperationDetails(ctx, owner, status, platform.Page{Cursor: cursor, Limit: platform.MaxLimit})
 		if err != nil {
 			return nil, err
 		}
@@ -162,43 +168,60 @@ func effectRows(e *tags.Effect) []opEffectRow {
 	return rows
 }
 
-func (w *Web) opsView(ctx context.Context, owner domain.ID, highlight string) (opsData, error) {
+// opsView loads one page of pending operations, each with its dry-run
+// preview (the expensive part), and every applied and rejected one without.
+func (w *Web) opsView(ctx context.Context, owner domain.ID, highlight, pendingCursor string) (opsData, error) {
 	names, err := w.tagNames(ctx, owner)
 	if err != nil {
 		return opsData{}, err
 	}
 	var d opsData
-	all, err := w.allOps(ctx, owner)
+	// Proposed operations list oldest first, so the oldest ask is on top.
+	pending, next, err := w.tagops.ListOperationDetails(ctx, owner, tags.OpProposed, platform.Page{Cursor: pendingCursor, Limit: platform.DefaultLimit})
 	if err != nil {
 		return d, err
 	}
-	slices.Reverse(all) // newest first
-	for _, det := range all {
+	for _, det := range pending {
 		c := w.opCard(det.Operation, names)
 		c.Highlight = c.ID == highlight
-		switch det.Operation.Status {
-		case tags.OpProposed:
-			c.PreviewError = det.PreviewError
-			if p := det.Preview; p != nil {
-				c.HasPreview, c.Affected, c.Effects = true, len(p.AffectedProblems), effectRows(p)
-			}
-			d.Pending = append(d.Pending, c)
-		case tags.OpApplied:
-			if r := det.Result; r != nil {
-				c.HasResult, c.Affected, c.Effects = true, len(r.AffectedProblems), effectRows(r)
-			}
-			d.Applied = append(d.Applied, c)
-		case tags.OpRejected:
-			d.Rejected = append(d.Rejected, c)
+		c.PreviewError = det.PreviewError
+		if p := det.Preview; p != nil {
+			c.HasPreview, c.Affected, c.Effects = true, len(p.AffectedProblems), effectRows(p)
 		}
+		d.Pending = append(d.Pending, c)
 	}
-	// The approvals queue reads oldest first, so the oldest ask is on top.
-	slices.Reverse(d.Pending)
+	if next != "" {
+		d.MorePending = "/tag-operations?" + pendingCursorParam + "=" + url.QueryEscape(next) + "#pending-h"
+	}
+
+	applied, err := w.opsByStatus(ctx, owner, tags.OpApplied)
+	if err != nil {
+		return d, err
+	}
+	slices.Reverse(applied) // newest first
+	for _, det := range applied {
+		c := w.opCard(det.Operation, names)
+		c.Highlight = c.ID == highlight
+		if r := det.Result; r != nil {
+			c.HasResult, c.Affected, c.Effects = true, len(r.AffectedProblems), effectRows(r)
+		}
+		d.Applied = append(d.Applied, c)
+	}
+	rejected, err := w.opsByStatus(ctx, owner, tags.OpRejected)
+	if err != nil {
+		return d, err
+	}
+	slices.Reverse(rejected)
+	for _, det := range rejected {
+		c := w.opCard(det.Operation, names)
+		c.Highlight = c.ID == highlight
+		d.Rejected = append(d.Rejected, c)
+	}
 	return d, nil
 }
 
 func (w *Web) renderOps(rw http.ResponseWriter, r *http.Request, status int, owner domain.ID, highlight, notice, errMsg string) {
-	d, err := w.opsView(r.Context(), owner, highlight)
+	d, err := w.opsView(r.Context(), owner, highlight, r.URL.Query().Get(pendingCursorParam))
 	if err != nil {
 		w.fail(rw, err)
 		return
