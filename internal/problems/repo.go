@@ -34,6 +34,10 @@ type ListFilter struct {
 	Limit int       // <= 0: no limit
 }
 
+// GetManyChunk is how many IDs GetMany and GetManyCurrent look up per
+// statement, under SQLite's historical 999 bound-variable limit.
+const GetManyChunk = 900
+
 // LiveEpoch is a live problem's card epoch (see CardEpoch).
 type LiveEpoch struct {
 	ID    domain.ID
@@ -57,6 +61,16 @@ type Repo interface {
 
 	// Get returns a non-deleted problem, or ErrNotFound.
 	Get(ctx context.Context, ownerID, id domain.ID) (Problem, error)
+
+	// GetMany returns the owner's non-deleted problems among ids, ordered by
+	// ID. Missing, deleted, other owners' and duplicate IDs yield no row and no
+	// error. The lookup is chunked by GetManyChunk, so a list of up to that
+	// many IDs is one statement.
+	GetMany(ctx context.Context, ownerID domain.ID, ids []domain.ID) ([]Problem, error)
+
+	// GetManyCurrent is GetMany with each problem's current version, in the
+	// same number of statements.
+	GetManyCurrent(ctx context.Context, ownerID domain.ID, ids []domain.ID) ([]Current, error)
 
 	// GetVersion returns one version of a non-deleted problem, or ErrNotFound.
 	GetVersion(ctx context.Context, ownerID, id domain.ID, version int) (Version, error)

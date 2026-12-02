@@ -109,6 +109,11 @@ type ProblemReader interface {
 	// Get returns the owner's problem, or a 404 platform.Problem when it is
 	// missing, deleted or another owner's.
 	Get(ctx context.Context, ownerID, id domain.ID) (problems.View, error)
+
+	// GetMany returns the owner's problems among ids, in the order of ids and
+	// in one lookup. IDs that are missing, deleted or another owner's are left
+	// out.
+	GetMany(ctx context.Context, ownerID domain.ID, ids []domain.ID) ([]problems.View, error)
 }
 
 // Transactor runs fn atomically over transaction-bound repositories. The store
@@ -300,14 +305,11 @@ func (s *Service) ListProblems(ctx context.Context, ownerID domain.ID, ref strin
 			ids = ids[:p.Limit]
 			next = ids[len(ids)-1].String()
 		}
-		for _, id := range ids {
-			v, err := r.Problems.Get(ctx, ownerID, id)
-			if err != nil {
-				return err
-			}
-			out = append(out, v)
-		}
-		return nil
+		// The IDs came from the tag's own rows in this transaction, so each is
+		// a live problem of the owner: a short result means a concurrent
+		// delete between the two reads, which a page may simply omit.
+		out, err = r.Problems.GetMany(ctx, ownerID, ids)
+		return err
 	})
 	return out, next, err
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -155,6 +156,85 @@ func (r problemRepo) Get(ctx context.Context, ownerID, id domain.ID) (problems.P
 		return problems.Problem{}, problems.ErrNotFound
 	}
 	return p, err
+}
+
+// manyArgs returns the placeholder list for ids and the owner-first arguments.
+func manyArgs(ownerID domain.ID, ids []domain.ID) (string, []any) {
+	args := make([]any, 0, len(ids)+1)
+	args = append(args, ownerID.String())
+	for _, id := range ids {
+		args = append(args, id.String())
+	}
+	return "?" + strings.Repeat(", ?", len(ids)-1), args
+}
+
+func (r problemRepo) GetMany(ctx context.Context, ownerID domain.ID, ids []domain.ID) ([]problems.Problem, error) {
+	var out []problems.Problem
+	for chunk := range slices.Chunk(ids, problems.GetManyChunk) {
+		marks, args := manyArgs(ownerID, chunk)
+		err := r.scanMany(ctx, `SELECT `+problemCols+` FROM problems
+			WHERE owner_id = ? AND deleted_at IS NULL AND id IN (`+marks+`)`, args, func(rows *sql.Rows) error {
+			p, err := scanProblem(rows)
+			out = append(out, p)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return sortedProblems(out), nil
+}
+
+func (r problemRepo) GetManyCurrent(ctx context.Context, ownerID domain.ID, ids []domain.ID) ([]problems.Current, error) {
+	var out []problems.Current
+	for chunk := range slices.Chunk(ids, problems.GetManyChunk) {
+		marks, args := manyArgs(ownerID, chunk)
+		err := r.scanMany(ctx, `SELECT `+prefixed("p.", problemCols)+`, `+prefixed("v.", versionCols)+`
+			FROM problems p JOIN problem_versions v ON v.problem_id = p.id AND v.version = p.current_version
+			WHERE p.owner_id = ? AND p.deleted_at IS NULL AND p.id IN (`+marks+`)`, args, func(rows *sql.Rows) error {
+			var pr problemRow
+			var vr versionRow
+			if err := rows.Scan(append(pr.dests(), vr.dests()...)...); err != nil {
+				return err
+			}
+			var c problems.Current
+			var err error
+			if c.Problem, err = pr.finish(); err != nil {
+				return err
+			}
+			if c.Version, err = vr.finish(); err != nil {
+				return err
+			}
+			out = append(out, c)
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	slices.SortFunc(out, func(a, b problems.Current) int { return strings.Compare(a.Problem.ID.String(), b.Problem.ID.String()) })
+	return out, nil
+}
+
+// scanMany runs one query and calls each for every row.
+func (r problemRepo) scanMany(ctx context.Context, q string, args []any, each func(*sql.Rows) error) error {
+	rows, err := r.q.QueryContext(ctx, q, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		if err := each(rows); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
+// sortedProblems orders problems gathered from several chunks by ID.
+func sortedProblems(ps []problems.Problem) []problems.Problem {
+	slices.SortFunc(ps, func(a, b problems.Problem) int { return strings.Compare(a.ID.String(), b.ID.String()) })
+	return ps
 }
 
 func (r problemRepo) GetVersion(ctx context.Context, ownerID, id domain.ID, version int) (problems.Version, error) {

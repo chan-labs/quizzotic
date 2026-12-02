@@ -6,13 +6,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/chan-labs/quizzotic/internal/domain"
 	"github.com/chan-labs/quizzotic/internal/platform"
-	"github.com/chan-labs/quizzotic/internal/problems"
 )
 
 // Field limits, mirrored in api/openapi.yaml.
@@ -32,9 +30,9 @@ type Transactor interface {
 // answers whether the owner has a (non-deleted) problem. Features call each
 // other only through services, so quizzes never touches problems.Repo.
 type ProblemChecker interface {
-	// Get returns the owner's problem, or a 404 platform.Problem when it is
-	// missing, deleted or another owner's.
-	Get(ctx context.Context, ownerID, id domain.ID) (problems.View, error)
+	// Exists returns which of ids are the owner's non-deleted problems, in one
+	// lookup however many ids there are (up to a few hundred).
+	Exists(ctx context.Context, ownerID domain.ID, ids []domain.ID) (map[domain.ID]bool, error)
 }
 
 // Service holds the quiz rules.
@@ -264,31 +262,45 @@ func (s *Service) checkItems(ctx context.Context, ownerID domain.ID, refs []stri
 		return nil, []platform.FieldError{{Field: "problem_ids", Detail: fmt.Sprintf("at most %d items per quiz", maxItems)}}, nil
 	}
 	var (
-		ids  []domain.ID
-		fe   []platform.FieldError
-		seen = make(map[domain.ID]bool, len(refs))
+		ids    []domain.ID
+		fe     []platform.FieldError
+		seen   = make(map[domain.ID]bool, len(refs))
+		parsed = make([]domain.ID, 0, len(refs))
 	)
+	// First pass: parse and de-duplicate, remembering each ref's verdict so the
+	// owner lookup is one call for all of them.
+	type slot struct {
+		id  domain.ID
+		err string // set when the ref is already rejected
+	}
+	slots := make([]slot, len(refs))
 	for i, ref := range refs {
-		field := fmt.Sprintf("problem_ids[%d]", i)
 		id, err := domain.ParseID(ref)
-		if err != nil {
+		switch {
+		case err != nil:
+			slots[i].err = "no such problem"
+		case seen[id]:
+			slots[i].err = "duplicate problem"
+		default:
+			seen[id] = true
+			slots[i].id = id
+			parsed = append(parsed, id)
+		}
+	}
+	have, err := s.problems.Exists(ctx, ownerID, parsed)
+	if err != nil {
+		return nil, nil, err
+	}
+	for i, sl := range slots {
+		field := fmt.Sprintf("problem_ids[%d]", i)
+		switch {
+		case sl.err != "":
+			fe = append(fe, platform.FieldError{Field: field, Detail: sl.err})
+		case !have[sl.id]:
 			fe = append(fe, platform.FieldError{Field: field, Detail: "no such problem"})
-			continue
+		default:
+			ids = append(ids, sl.id)
 		}
-		if seen[id] {
-			fe = append(fe, platform.FieldError{Field: field, Detail: "duplicate problem"})
-			continue
-		}
-		seen[id] = true
-		if _, err := s.problems.Get(ctx, ownerID, id); err != nil {
-			var p *platform.Problem
-			if errors.As(err, &p) && p.Status == http.StatusNotFound || errors.Is(err, problems.ErrNotFound) {
-				fe = append(fe, platform.FieldError{Field: field, Detail: "no such problem"})
-				continue
-			}
-			return nil, nil, err
-		}
-		ids = append(ids, id)
 	}
 	return ids, fe, nil
 }
