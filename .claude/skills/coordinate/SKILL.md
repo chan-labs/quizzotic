@@ -92,7 +92,7 @@ Lanes keep working when the tracker (Todoist) or the messaging host (the session
 
 ## 3c. Closing a round
 
-A round is complete when every lane of the round has ended its last turn, each of its PRs is merged, closed or handed to the maintainer, and the coordinator has applied every tracker update the lanes owe (section 3b, step 5). Then, before starting the next round:
+After a multi-lane round (section 3a), the round is complete when every lane of the round has ended its last turn, each of its PRs is merged, closed or handed to the maintainer, and the coordinator has applied every tracker update the lanes owe (section 3b, step 5). Then, before starting the next round:
 
 1. **Retro digest.** Read each lane's final report, not only its latest note, and the round's discovery reports. In the round report, give a short table: item, which lanes hit it, how often, what it cost (fix rounds, stalls, manual coordinator work), and the proposed fix or the existing task it adds to. Cover repeated failures, tool timeouts, review fix rounds, lanes that stalled or went idle with work pending, anything a lane worked around, and what discovery looked at but didn't file. An item seen in 2 or more lanes, or in an earlier round too, gets a `Fast follow` task (section 6, step 6) or a comment on the task that already covers it. One-offs stay in the report. This is lighter than a full retro (section 6): don't run the app or tally CI unless an item needs it.
 2. **Archive the round's sessions.** Archive each session the round started, and any older finished session still listed, once it holds no critical state. Critical state is any of:
@@ -101,8 +101,8 @@ A round is complete when every lane of the round has ended its last turn, each o
    - it owns an open PR that is not queued or set to auto-merge;
    - it owes tracker updates that are not yet applied, in its report or the pending file;
    - it is a design session holding a discussion the maintainer hasn't closed.
-   
-   Resolve what you can first: apply the owed updates, and remove worktrees that are clean and whose branch is merged (section 3a, rule 3). If critical state remains, don't archive that session. Raise it to the maintainer in the round report, naming the session, the state, and what archiving would lose. Never archive the coordinator itself or a session the maintainer started.
+
+   Resolve what you can first: apply the owed updates, and remove worktrees this round's sessions created that are clean and whose branch is merged (section 3a, rule 3; with another coordinator running, hold cleanup per section 6, step 7). Without `--auto-merge`, a session whose PR waits on the maintainer is expected to be held back here. If critical state remains, don't archive that session. Raise it to the maintainer in the round report, naming the session, the state, and what archiving would lose. Never archive the coordinator itself or a session the maintainer started.
 
 ## 4. Stop conditions
 
