@@ -4,7 +4,7 @@
 #
 # Prints one line per check: OK, MISSING or WARN, and for anything missing,
 # what it disables and the workaround. Exits non-zero only when a tool that
-# `mise run test ::: lint` needs (go, golangci-lint, node, actionlint) is missing.
+# `mise run test ::: lint` needs (go, golangci-lint, node, actionlint, shellcheck) is missing.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
@@ -52,6 +52,14 @@ if command -v actionlint >/dev/null 2>&1; then
 	ok actionlint "$(version actionlint -version)"
 else
 	missing actionlint "mise install; 'mise run lint' (lint-actions) can't run"
+	required_missing=1
+fi
+# Run it rather than look it up: a mise shim with no version set is on PATH but fails.
+shellcheck_version="$(shellcheck --version 2>/dev/null | sed -n 's/^version: //p')"
+if [ -n "$shellcheck_version" ]; then
+	ok shellcheck "$shellcheck_version"
+else
+	missing shellcheck "mise install; 'mise run lint' (lint-actions) can't check workflow shell steps"
 	required_missing=1
 fi
 
