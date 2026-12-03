@@ -212,3 +212,77 @@ func TestRunReviewPageSession(t *testing.T) {
 		t.Errorf("attempts = %d, want 2", len(got))
 	}
 }
+
+// Through server.Run: a rating is taken only under the session the attempt was
+// answered in, and that session must be the caller's.
+func TestRunReviewRateSessionCheck(t *testing.T) {
+	e := newRunEnv(t)
+	web := e.webSession(t)
+	for _, prompt := range []string{"First rated card", "Second rated card"} {
+		web.liveProblem(t, openBody(prompt))
+	}
+	start := func(w *webAPI) string {
+		t.Helper()
+		code, loc, out := w.formPost(t, "/review/start", url.Values{})
+		if code != http.StatusSeeOther || !strings.HasPrefix(loc, "/review/") {
+			t.Fatalf("start = %d %q (%s)", code, loc, out)
+		}
+		return loc
+	}
+	mine, second := start(web), start(web)
+	theirs := start(e.otherWebSession(t))
+
+	// answer answers the card the session shows and returns the result URL and
+	// the form that rates that attempt.
+	answer := func() (string, func() url.Values) {
+		t.Helper()
+		_, card := web.page(t, mine)
+		code, result, out := web.formPost(t, mine+"/answer", url.Values{
+			"problem_id":      {formValue(t, reviewProblemID, card)},
+			"problem_version": {formValue(t, reviewVersion, card)},
+			"text":            {"my answer"},
+		})
+		if code != http.StatusSeeOther || !strings.HasPrefix(result, mine+"/result/") {
+			t.Fatalf("answer = %d %q (%s)", code, result, out)
+		}
+		_, page := web.page(t, result)
+		attempt := formValue(t, reviewAttemptID, page)
+		return result, func() url.Values { return url.Values{"attempt_id": {attempt}, "rating": {"4"}} }
+	}
+	rates := func(rating url.Values) {
+		t.Helper()
+		if code, next, out := web.formPost(t, mine+"/rate", rating); code != http.StatusSeeOther || next != mine {
+			t.Fatalf("rate = %d %q, want 303 to %s (%s)", code, next, mine, out)
+		}
+	}
+
+	result, rating := answer()
+	for _, tc := range []struct {
+		name, session string
+		want          int
+	}{
+		{"another user's session", theirs, http.StatusNotFound},
+		{"unknown session", "/review/" + rating().Get("attempt_id"), http.StatusNotFound},
+		{"a different session of the same user", second, http.StatusBadRequest},
+	} {
+		if code, next, out := web.formPost(t, tc.session+"/rate", rating()); code != tc.want {
+			t.Errorf("rate under %s = %d %q, want %d (%s)", tc.name, code, next, tc.want, out)
+		}
+	}
+	if _, page := web.page(t, result); !strings.Contains(page, `id="rate-form"`) {
+		t.Errorf("a refused rating rated the attempt:\n%s", page)
+	}
+
+	rates(rating())
+	if code, page := web.page(t, mine); code != http.StatusOK || !strings.Contains(page, `id="remaining">1<`) {
+		t.Fatalf("next card = %d:\n%s", code, page)
+	}
+	rates(rating()) // double submit
+
+	_, last := answer()
+	rates(last())
+	if _, page := web.page(t, mine); !strings.Contains(page, "Review complete") {
+		t.Fatalf("end of session:\n%s", page)
+	}
+	rates(last()) // double submit after the session completed
+}
