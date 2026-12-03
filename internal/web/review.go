@@ -519,7 +519,7 @@ func buildReviewResult(pv problems.PromptView, res attempts.Result) (*reviewResu
 	return out, nil
 }
 
-// reviewRate sets the rating of an attempt and moves on.
+// reviewRate sets the rating of an attempt of the session and moves on.
 func (w *Web) reviewRate(rw http.ResponseWriter, r *http.Request) {
 	id, ok := reviewSessionID(rw, r)
 	if !ok {
@@ -536,7 +536,23 @@ func (w *Web) reviewRate(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "bad request", http.StatusBadRequest)
 		return
 	}
-	_, err = w.reviewPg.answers.Rate(r.Context(), domain.Actor{Kind: domain.ActorHuman, UserID: ws.UserID, ClientID: webClientID}, aid, rating)
+	rp := w.reviewPg
+	// A completed session is not refused: the last card is rated, and double
+	// submitted, from a result page that can outlive it.
+	if _, err := rp.sessions.Get(r.Context(), ws.UserID, id); err != nil {
+		w.failReview(rw, r, err)
+		return
+	}
+	a, err := rp.answers.Get(r.Context(), ws.UserID, aid)
+	if err != nil {
+		w.failReview(rw, r, err)
+		return
+	}
+	if a.SessionID == nil || *a.SessionID != id.String() {
+		http.Error(rw, "that attempt is not part of this session", http.StatusBadRequest)
+		return
+	}
+	_, err = rp.answers.Rate(r.Context(), domain.Actor{Kind: domain.ActorHuman, UserID: ws.UserID, ClientID: webClientID}, aid, rating)
 	var pb *platform.Problem
 	// An attempt that is already rated (a double submit) just moves on.
 	if err != nil && !(errors.As(err, &pb) && pb.Status == http.StatusConflict && strings.Contains(pb.Detail, "already has a rating")) {
