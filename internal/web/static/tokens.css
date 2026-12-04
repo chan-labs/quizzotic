@@ -9,10 +9,13 @@
  * weights 400-700, from the upstream variable TTFs: Inter Tight from
  * google/fonts at commit 0b58fb370093f9a9f4ff785d94405710b79de67c
  * (ofl/intertight), JetBrains Mono from the JetBrains/JetBrainsMono v2.304
- * release. Tools: fonttools 4.59.0 (varLib.instancer wght=400:700, then
- * pyftsubset to the unicode-range below, --name-IDs='*', woff2). Each file
- * name holds the first 8 hex digits of its SHA-256, which lets the server mark
- * it immutable: rename it whenever its bytes change.
+ * release. Built with fonttools 4.59.0 and brotli:
+ *   fonttools varLib.instancer <ttf> wght=400:700 -o <out.ttf>
+ *   pyftsubset <out.ttf> --unicodes=<the unicode-range below>
+ *     --layout-features=kern,liga,calt,ccmp,locl,mark,mkmk,tnum,case
+ *     --name-IDs='*' --flavor=woff2 --output-file=<name>.woff2
+ * Each file name holds the first 8 hex digits of its SHA-256, which lets the
+ * server mark it immutable: rename it whenever its bytes change.
  * Newsreader, the brand's long-form face, is left out: there is no long-form
  * text surface.
  */
@@ -21,7 +24,7 @@
   font-style: normal;
   font-weight: 400 700;
   font-display: swap;
-  src: url("fonts/inter-tight/inter-tight-latin.528f2ece.woff2") format("woff2");
+  src: url("fonts/inter-tight/inter-tight-latin.bba2c934.woff2") format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
     U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
@@ -30,7 +33,7 @@
   font-style: normal;
   font-weight: 400 700;
   font-display: swap;
-  src: url("fonts/jetbrains-mono/jetbrains-mono-latin.590c7e30.woff2") format("woff2");
+  src: url("fonts/jetbrains-mono/jetbrains-mono-latin.757d0aaa.woff2") format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
     U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
