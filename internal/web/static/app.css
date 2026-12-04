@@ -1,23 +1,29 @@
+/* Colours and radii come from tokens.css, linked before this file. */
 :root {
-  --bg: #fafaf9;
-  --surface: #ffffff;
-  --text: #1c1917;
-  --muted: #57534e;
-  --border: #d6d3d1;
-  --accent: #4338ca;
-  --accent-text: #ffffff;
+  --bg: var(--ds-bg);
+  --surface: var(--ds-raised);
+  --ink: var(--ds-ink);
+  --text: var(--ds-body);
+  --muted: var(--ds-mute);
+  --border: var(--ds-line);
+  --frame: var(--ds-frame);
+  --accent: var(--ds-acct);
+  --accent-hover: var(--ds-hover);
+  --accent-text: var(--ds-on);
+  --good: var(--ds-status-good);
+  --error: var(--ds-status-critical);
+  --error-on-raised: var(--ds-status-critical);
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1c1917;
-    --surface: #292524;
-    --text: #fafaf9;
-    --muted: #a8a29e;
-    --border: #44403c;
-    --accent: #a5b4fc;
-    --accent-text: #1c1917;
+    /* Quizzotic-only override: dark --ds-status-critical (#e5566a) on
+       --ds-raised is 4.32:1, under the 4.5:1 minimum for text. This is the
+       same hue, lightened (5.18:1). The token itself is unchanged. */
+    --error-on-raised: #ea6e80;
   }
 }
+/* Raised surfaces: error text inside them uses the readable variant. */
+.topbar, .draft, .choice, .preview, article.op, dl.stats > div { --error: var(--error-on-raised); }
 * { box-sizing: border-box; }
 body {
   margin: 0;
@@ -25,7 +31,10 @@ body {
   color: var(--text);
   font: 16px/1.5 system-ui, sans-serif;
 }
+h1, h2, h3, h4, h5, h6 { color: var(--ink); }
 a { color: var(--accent); }
+a:hover { color: var(--accent-hover); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .topbar {
   display: flex;
   flex-wrap: wrap;
@@ -35,25 +44,35 @@ a { color: var(--accent); }
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
-.brand { font-weight: 700; text-decoration: none; color: var(--text); }
+.brand { font-weight: 700; text-decoration: none; color: var(--ink); }
 .topbar nav { display: flex; flex-wrap: wrap; gap: 0.75rem; flex: 1; }
 .topbar nav a[aria-current="page"] { font-weight: 700; }
 .logout { margin: 0; }
 button {
   font: inherit;
   padding: 0.25rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 0.375rem;
+  border: 1px solid var(--frame);
+  border-radius: var(--ds-radius-control);
   background: var(--surface);
   color: var(--text);
   cursor: pointer;
 }
+button:hover { border-color: var(--accent); }
+button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+/* Zero specificity, so page stylesheets can restyle controls. */
+:where(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea) {
+  border: 1px solid var(--frame);
+  border-radius: var(--ds-radius-control);
+  background: var(--surface);
+  color: var(--text);
+}
+:where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--accent); }
+::placeholder { color: var(--muted); opacity: 1; }
 main { max-width: 60rem; margin: 0 auto; padding: 1rem; }
 .muted { color: var(--muted); }
 .prose { overflow-wrap: anywhere; }
 .settings { display: grid; gap: 1rem; max-width: 28rem; }
 .settings label { display: grid; gap: 0.25rem; }
-.settings input { padding: 0.4rem; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); font: inherit; }
-.error { color: #b91c1c; }
-@media (prefers-color-scheme: dark) { .error { color: #fca5a5; } }
+.settings input { padding: 0.4rem; border: 1px solid var(--frame); border-radius: var(--ds-radius-control); background: var(--surface); color: var(--text); font: inherit; }
+.error { color: var(--error); }
 .notice { color: var(--muted); }

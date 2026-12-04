@@ -1,0 +1,44 @@
+/*
+ * Design tokens, chanlabs brand: light, and dark when the OS asks for it.
+ * Hand-copied from docs/brand/tokens/tokens.json in the (private)
+ * personal-site repository at commit 538a994a47310c60e351b253313ede7a058af35d.
+ * Only the tokens Quizzotic uses are copied. To update, copy them again.
+ * Use them through the aliases in app.css.
+ */
+:root {
+  --ds-bg: #f5f2ec;
+  --ds-raised: #fbfaf7;
+  --ds-ink: #14213a;
+  --ds-body: #2f3b52;
+  --ds-mute: #5a6478;
+  --ds-line: #d9d2c6;
+  --ds-frame: #7d8699;
+  --ds-acct: #a84c1b;
+  --ds-hover: #8f3f14;
+  --ds-on: #fbfaf7;
+  --ds-status-good: #2f7d4a;
+  --ds-status-critical: #b4233c;
+  --ds-viz-1: #d4642c;
+  --ds-viz-2: #2d5fb8;
+  --ds-radius-board: 3px;
+  --ds-radius-control: 0.375rem;
+  --ds-radius-pill: 9999px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ds-bg: #0f1a2e;
+    --ds-raised: #152440;
+    --ds-ink: #e8eef6;
+    --ds-body: #c3cfe0;
+    --ds-mute: #9fb4d3;
+    --ds-line: #22355a;
+    --ds-frame: #5f7aa3;
+    --ds-acct: #f4a072;
+    --ds-hover: #f8bb98;
+    --ds-on: #0f1a2e;
+    --ds-status-good: #4cae6a;
+    --ds-status-critical: #e5566a;
+    --ds-viz-1: #d96b33;
+    --ds-viz-2: #4f86e0;
+  }
+}
