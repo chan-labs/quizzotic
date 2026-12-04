@@ -3,8 +3,9 @@
 .drafts { list-style: none; padding: 0; }
 .draft { padding: 0.75rem; margin: 0.5rem 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--ds-radius-board); }
 .draft-head { display: flex; gap: 0.5rem; align-items: center; }
-.badge { padding: 0 0.5rem; border: 1px solid var(--border); border-radius: var(--ds-radius-pill); font-size: 0.85rem; }
+.badge { padding: 0 0.5rem; border: 1px solid var(--border); border-radius: var(--ds-radius-pill); font-family: var(--font-mono); font-size: 0.85rem; }
 .draft-prompt { overflow-wrap: anywhere; white-space: pre-wrap; }
 .edit label { display: block; margin: 0.5rem 0; }
 .edit textarea, .edit input[type="text"] { display: block; width: 100%; font: inherit; }
+.edit textarea[name="payload"] { font-family: var(--font-mono); }
 .bulk { display: flex; gap: 0.75rem; align-items: center; margin: 0.75rem 0; }

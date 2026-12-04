@@ -3,3 +3,9 @@ Copyright 2026 The Quizzotic Authors
 
 This product is licensed under the Apache License, Version 2.0.
 See the LICENSE file for details.
+
+The web UI bundles Latin subsets of two fonts, each under the SIL Open Font
+License, Version 1.1 (texts in internal/web/static/fonts/, also served by the
+running service under /static/fonts/):
+- Inter Tight, Copyright 2022 The Inter Project Authors
+- JetBrains Mono, Copyright 2020 The JetBrains Mono Project Authors

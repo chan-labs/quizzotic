@@ -5,7 +5,7 @@
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 dl.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1rem; margin: 0 0 1.5rem; }
 dl.stats > div { background: var(--surface); border: 1px solid var(--border); border-radius: var(--ds-radius-board); padding: 0.75rem; }
-dl.stats dt { color: var(--muted); font-size: 0.875rem; }
+dl.stats dt { color: var(--muted); font-family: var(--font-mono); font-size: 0.875rem; }
 dl.stats dd { margin: 0; }
 dl.stats dd:first-of-type { font-size: 1.75rem; font-weight: 700; }
 dl.stats dd.muted { font-size: 0.875rem; }

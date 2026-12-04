@@ -10,13 +10,14 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"path"
 	"strconv"
 	"strings"
 	"time"
 )
 
-// Cache-Control for a request whose ?v= matches the asset's content hash:
-// that URL names these exact bytes, so browsers may keep it for a year.
+// Cache-Control for a request whose ?v= (or file name) matches the asset's
+// content hash: that URL names these exact bytes, so browsers may keep it for a year.
 // Any other request (no v, or a stale one) gets no-cache and revalidates with
 // the ETag, so a deploy reaches every browser on its next page load.
 const (
@@ -89,6 +90,13 @@ func (h staticHandler) url(name string) (string, error) {
 	return "/static/" + a.name + "?v=" + a.version, nil
 }
 
+// namedByContent reports whether the file name itself carries the content
+// hash, as in font.<version>.woff2. CSS url() references get no ?v=, so fonts
+// are versioned this way.
+func (a *staticAsset) namedByContent() bool {
+	return strings.HasSuffix(strings.TrimSuffix(a.name, path.Ext(a.name)), "."+a.version)
+}
+
 // ServeHTTP serves r.URL.Path (already stripped of /static/).
 func (h staticHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	a, ok := h[strings.TrimPrefix(r.URL.Path, "/")]
@@ -97,10 +105,14 @@ func (h staticHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hdr := w.Header()
-	if r.URL.Query().Get("v") == a.version {
+	if r.URL.Query().Get("v") == a.version || a.namedByContent() {
 		hdr.Set("Cache-Control", staticImmutable)
 	} else {
 		hdr.Set("Cache-Control", staticRevalidate)
+	}
+	if path.Ext(a.name) == ".woff2" {
+		// Not in every system's MIME table.
+		hdr.Set("Content-Type", "font/woff2")
 	}
 	body, etag := a.body, a.etag
 	if a.gz != nil {
