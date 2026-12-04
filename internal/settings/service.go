@@ -101,7 +101,9 @@ func (s *Service) Update(ctx context.Context, userID domain.ID, o Overrides) (_ 
 	}
 	var before, after Settings
 	err = s.tx.InTx(ctx, func(r Repos) error {
-		old, err := r.Settings.Get(ctx, userID)
+		// Locked, so a concurrent Update cannot change the stored value
+		// between this read and the commit: before decides the recompute.
+		old, err := r.Settings.GetForUpdate(ctx, userID)
 		if err != nil {
 			return err
 		}

@@ -17,6 +17,11 @@ var ErrNotFound = errors.New("settings: user not found")
 type Repo interface {
 	// Get returns the user's overrides, or ErrNotFound.
 	Get(ctx context.Context, userID domain.ID) (Overrides, error)
+	// GetForUpdate is Get for a transaction that goes on to Replace: it also
+	// locks the user's row until the transaction ends, so another
+	// GetForUpdate for the same user waits and then sees what this
+	// transaction committed.
+	GetForUpdate(ctx context.Context, userID domain.ID) (Overrides, error)
 	// Replace stores o as the user's complete set of overrides (nil fields
 	// clear the override), or returns ErrNotFound. It leaves all other user
 	// columns untouched.

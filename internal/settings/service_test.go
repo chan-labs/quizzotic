@@ -24,6 +24,10 @@ func (m *memRepo) Get(_ context.Context, id domain.ID) (Overrides, error) {
 	return o, nil
 }
 
+func (m *memRepo) GetForUpdate(ctx context.Context, id domain.ID) (Overrides, error) {
+	return m.Get(ctx, id)
+}
+
 func (m *memRepo) Replace(_ context.Context, id domain.ID, o Overrides) error {
 	if _, ok := m.users[id]; !ok {
 		return ErrNotFound

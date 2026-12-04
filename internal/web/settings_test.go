@@ -19,6 +19,9 @@ import (
 type memSettings struct{ o settings.Overrides }
 
 func (m *memSettings) Get(context.Context, domain.ID) (settings.Overrides, error) { return m.o, nil }
+func (m *memSettings) GetForUpdate(ctx context.Context, id domain.ID) (settings.Overrides, error) {
+	return m.Get(ctx, id)
+}
 func (m *memSettings) Replace(_ context.Context, _ domain.ID, o settings.Overrides) error {
 	m.o = o
 	return nil

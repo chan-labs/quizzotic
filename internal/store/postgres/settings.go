@@ -17,6 +17,19 @@ func (s *Store) Settings() settings.Repo { return settingsRepo{s.q} }
 type settingsRepo struct{ q execer }
 
 func (r settingsRepo) Get(ctx context.Context, userID domain.ID) (settings.Overrides, error) {
+	return r.get(ctx, userID, "")
+}
+
+// GetForUpdate implements settings.Repo. The overrides are columns of the user
+// row, which exists even when none are set, so a row lock covers a user who is
+// still on the defaults. FOR NO KEY UPDATE is the lock Replace's UPDATE takes:
+// it excludes other writers of the row, but not the foreign-key checks of
+// inserts that reference the user, which FOR UPDATE would block.
+func (r settingsRepo) GetForUpdate(ctx context.Context, userID domain.ID) (settings.Overrides, error) {
+	return r.get(ctx, userID, " FOR NO KEY UPDATE")
+}
+
+func (r settingsRepo) get(ctx context.Context, userID domain.ID, lock string) (settings.Overrides, error) {
 	var (
 		o   settings.Overrides
 		ret sql.NullFloat64
@@ -28,7 +41,7 @@ func (r settingsRepo) Get(ctx context.Context, userID domain.ID) (settings.Overr
 		tz  sql.NullString
 	)
 	err := r.q.QueryRowContext(ctx, `SELECT desired_retention, new_per_day, max_reviews_per_day,
-		new_interval, weak_tag_boost, rollover_hour, timezone FROM users WHERE id = ?`, userID.String()).
+		new_interval, weak_tag_boost, rollover_hour, timezone FROM users WHERE id = ?`+lock, userID.String()).
 		Scan(&ret, &npd, &mrd, &ni, &wtb, &roh, &tz)
 	if errors.Is(err, sql.ErrNoRows) {
 		return settings.Overrides{}, settings.ErrNotFound
