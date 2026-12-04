@@ -26,7 +26,7 @@ func (r settingsRepo) Get(ctx context.Context, userID domain.ID) (settings.Overr
 // it excludes other writers of the row, but not the foreign-key checks of
 // inserts that reference the user, which FOR UPDATE would block.
 func (r settingsRepo) GetForUpdate(ctx context.Context, userID domain.ID) (settings.Overrides, error) {
-	return r.get(ctx, userID, "")
+	return r.get(ctx, userID, " FOR NO KEY UPDATE")
 }
 
 func (r settingsRepo) get(ctx context.Context, userID domain.ID, lock string) (settings.Overrides, error) {
