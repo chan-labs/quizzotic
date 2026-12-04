@@ -42,6 +42,10 @@ func (r settingsRepo) Get(context.Context, domain.ID) (settings.Overrides, error
 	return r.w.overrides, nil
 }
 
+func (r settingsRepo) GetForUpdate(ctx context.Context, id domain.ID) (settings.Overrides, error) {
+	return r.Get(ctx, id)
+}
+
 func (r settingsRepo) Replace(_ context.Context, _ domain.ID, o settings.Overrides) error {
 	r.w.overrides = o
 	return nil

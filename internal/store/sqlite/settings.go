@@ -50,6 +50,12 @@ func (r settingsRepo) Get(ctx context.Context, userID domain.ID) (settings.Overr
 	return o, nil
 }
 
+// GetForUpdate implements settings.Repo. It is a plain read: a SQLite write
+// transaction takes the database's write lock when it begins.
+func (r settingsRepo) GetForUpdate(ctx context.Context, userID domain.ID) (settings.Overrides, error) {
+	return r.Get(ctx, userID)
+}
+
 func (r settingsRepo) Replace(ctx context.Context, userID domain.ID, o settings.Overrides) error {
 	res, err := r.q.ExecContext(ctx, `UPDATE users SET desired_retention = ?, new_per_day = ?,
 		max_reviews_per_day = ?, new_interval = ?, weak_tag_boost = ?, rollover_hour = ?, timezone = ?

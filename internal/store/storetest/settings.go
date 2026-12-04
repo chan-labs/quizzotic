@@ -3,12 +3,16 @@
 package storetest
 
 import (
+	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/chan-labs/quizzotic/internal/auth"
+	"github.com/chan-labs/quizzotic/internal/config"
 	"github.com/chan-labs/quizzotic/internal/domain"
 	"github.com/chan-labs/quizzotic/internal/settings"
+	"github.com/chan-labs/quizzotic/internal/store"
 )
 
 func runSettings(t *testing.T, newStore NewStore) {
@@ -75,6 +79,13 @@ func runSettings(t *testing.T, newStore NewStore) {
 		if _, err := s.Settings().Get(ctx, ids.New()); !errors.Is(err, settings.ErrNotFound) {
 			t.Fatalf("get: err = %v", err)
 		}
+		err := s.WithTx(ctx, func(tx store.Store) error {
+			_, err := tx.Settings().GetForUpdate(ctx, ids.New())
+			return err
+		})
+		if !errors.Is(err, settings.ErrNotFound) {
+			t.Fatalf("get for update: err = %v", err)
+		}
 		if err := s.Settings().Replace(ctx, ids.New(), settings.Overrides{}); !errors.Is(err, settings.ErrNotFound) {
 			t.Fatalf("replace: err = %v", err)
 		}
@@ -96,5 +107,122 @@ func runSettings(t *testing.T, newStore NewStore) {
 		if got.Timezone != nil {
 			t.Fatalf("user b saw user a's settings: %+v", got)
 		}
+	})
+
+	t.Run("get for update reads the owner's overrides", func(t *testing.T) {
+		s, _ := newStore(t)
+		a, b := newUser(ids, "a"), newUser(ids, "b")
+		for _, u := range []auth.User{a, b} {
+			if err := s.Users().Create(ctx, u); err != nil {
+				t.Fatal(err)
+			}
+		}
+		tz := "Asia/Tokyo"
+		if err := s.Settings().Replace(ctx, a.ID, settings.Overrides{Timezone: &tz}); err != nil {
+			t.Fatal(err)
+		}
+		err := s.WithTx(ctx, func(tx store.Store) error {
+			got, err := tx.Settings().GetForUpdate(ctx, a.ID)
+			if err != nil {
+				return err
+			}
+			if got.Timezone == nil || *got.Timezone != tz {
+				t.Errorf("user a: got %+v", got)
+			}
+			got, err = tx.Settings().GetForUpdate(ctx, b.ID)
+			if got != (settings.Overrides{}) {
+				t.Errorf("user b: got %+v, want zero", got)
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	// One update is held between its write and its commit while a second one
+	// starts. The second must wait and compare against what the first
+	// committed: reading the older value, it would take its own save for no
+	// change and skip the recompute. The user starts with no overrides, so
+	// the lock must hold for a user who is still on the defaults.
+	t.Run("overlapping updates each see the committed retention", func(t *testing.T) {
+		s, _ := newStore(t)
+		u := newUser(ids, "ada")
+		if err := s.Users().Create(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+		d := settings.DefaultsFromConfig(config.Default().Scheduling)
+		original, changed := d.DesiredRetention, d.DesiredRetention-0.1
+
+		var aRecomputes, bRecomputes recomputeCount
+		held, release := make(chan struct{}), make(chan struct{})
+		a := settings.NewService(heldTx{store.SettingsTx(s), held, release}, d,
+			settings.WithRetentionRecomputer(&aRecomputes))
+		b := settings.NewService(store.SettingsTx(s), d, settings.WithRetentionRecomputer(&bRecomputes))
+
+		errA, errB := make(chan error, 1), make(chan error, 1)
+		go func() {
+			_, err := a.Update(ctx, u.ID, settings.Overrides{DesiredRetention: &changed})
+			errA <- err
+		}()
+		select {
+		case <-held:
+		case err := <-errA:
+			t.Fatalf("first update returned before its commit was held: %v", err)
+		}
+		go func() {
+			_, err := b.Update(ctx, u.ID, settings.Overrides{DesiredRetention: &original})
+			errB <- err
+		}()
+		// Give the second update time to read. It cannot finish while the
+		// first holds the row, so there is no event to wait for instead.
+		select {
+		case err := <-errB:
+			close(release)
+			t.Fatalf("second update finished while the first was uncommitted: %v", errors.Join(err, <-errA))
+		case <-time.After(500 * time.Millisecond):
+		}
+		close(release)
+		if err := errors.Join(<-errA, <-errB); err != nil {
+			t.Fatal(err)
+		}
+
+		got, err := s.Settings().Get(ctx, u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.DesiredRetention == nil || *got.DesiredRetention != original {
+			t.Fatalf("stored %+v, want retention %v", got, original)
+		}
+		if aRecomputes != 1 || bRecomputes != 1 {
+			t.Fatalf("recomputes: first %d, second %d, want 1 each", aRecomputes, bRecomputes)
+		}
+	})
+}
+
+// recomputeCount is a settings.RetentionRecomputer that counts its calls.
+type recomputeCount int
+
+func (c *recomputeCount) RecomputeCards(context.Context, domain.ID) error {
+	*c++
+	return nil
+}
+
+// heldTx runs fn, then holds its transaction open: it closes held and commits
+// only once release is closed.
+type heldTx struct {
+	tx      settings.Transactor
+	held    chan<- struct{}
+	release <-chan struct{}
+}
+
+func (h heldTx) InTx(ctx context.Context, fn func(settings.Repos) error) error {
+	return h.tx.InTx(ctx, func(r settings.Repos) error {
+		if err := fn(r); err != nil {
+			return err
+		}
+		close(h.held)
+		<-h.release
+		return nil
 	})
 }

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On Postgres, a settings save that overlaps another can no longer skip the card recompute and leave cards scheduled at a retention other than the stored one: the save now locks the user's row before comparing old and new values.
 - Changing desired retention twice at nearly the same moment can no longer leave cards scheduled at the older value: the recompute now reads the stored setting in its own transaction.
 
 ### Changed
