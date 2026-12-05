@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-labelledby="t">
+  <title id="t">Quizzotic logomark (for dark backgrounds): a notched card (the Chan Labs project mark) with a Q over a rule and three review ticks whose gaps double toward an orange dot</title>
+  <g transform="scale(1.4545455)">
+    <path d="M5 5h24l10 10v24H5z" stroke="#e8eef6" stroke-width="2.4" stroke-linejoin="miter"/>
+    <path d="M5 29.5h34" stroke="#e8eef6" stroke-width="1.2"/>
+    <path d="M11 32v4M15 32v4M23 32v4" stroke="#e8eef6" stroke-width="1.2"/>
+    <path d="M23.01 26.44H21.39Q20.04 26.44 19.5 25.87Q18.96 25.29 18.96 24.1V23.37Q18.08 23.23 17.37 22.8Q16.67 22.37 16.17 21.6Q15.67 20.84 15.39 19.73Q15.12 18.62 15.12 17.1Q15.12 15.37 15.47 14.17Q15.82 12.96 16.46 12.19Q17.09 11.43 17.99 11.08Q18.89 10.74 20 10.74Q21.11 10.74 22.01 11.08Q22.91 11.43 23.54 12.19Q24.18 12.96 24.53 14.17Q24.88 15.37 24.88 17.1Q24.88 18.56 24.63 19.65Q24.37 20.73 23.9 21.49Q23.44 22.25 22.78 22.7Q22.11 23.16 21.29 23.34V24.41H23.01ZM20 21.24Q21.06 21.24 21.63 20.61Q22.2 19.97 22.2 18.7V15.5Q22.2 14.23 21.63 13.59Q21.06 12.96 20 12.96Q18.94 12.96 18.37 13.59Q17.8 14.23 17.8 15.5V18.7Q17.8 19.97 18.37 20.61Q18.94 21.24 20 21.24Z" fill="#e8eef6"/>
+    <circle cx="39" cy="39" r="4.6" fill="#f08a54"/>
+  </g>
+</svg>

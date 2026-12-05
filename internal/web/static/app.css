@@ -15,6 +15,8 @@
   --error-on-raised: var(--ds-status-critical);
   --font-ui: var(--ds-font-sans);
   --font-mono: var(--ds-font-mono);
+  /* The logomark is drawn for 32px and up; smaller sizes use the favicon. */
+  --brand-mark-size: 2rem;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -47,7 +49,13 @@ a:hover { color: var(--accent-hover); }
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
-.brand { font-weight: 700; text-decoration: none; color: var(--ink); }
+.brand { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 700; text-decoration: none; color: var(--ink); }
+.brand img { display: block; width: var(--brand-mark-size); height: var(--brand-mark-size); }
+.brand .mark-dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  .brand .mark-light { display: none; }
+  .brand .mark-dark { display: block; }
+}
 .topbar nav { display: flex; flex-wrap: wrap; gap: 0.75rem; flex: 1; }
 .topbar nav a[aria-current="page"] { font-weight: 700; }
 .logout { margin: 0; }
