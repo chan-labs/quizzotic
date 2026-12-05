@@ -1,4 +1,4 @@
-/* Colours and radii come from tokens.css, linked before this file. */
+/* Colours, radii and fonts come from tokens.css, linked before this file. */
 :root {
   --bg: var(--ds-bg);
   --surface: var(--ds-raised);
@@ -13,6 +13,8 @@
   --good: var(--ds-status-good);
   --error: var(--ds-status-critical);
   --error-on-raised: var(--ds-status-critical);
+  --font-ui: var(--ds-font-sans);
+  --font-mono: var(--ds-font-mono);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -29,9 +31,10 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 16px/1.5 system-ui, sans-serif;
+  font: 16px/1.5 var(--font-ui);
 }
 h1, h2, h3, h4, h5, h6 { color: var(--ink); }
+code, pre, kbd, samp { font-family: var(--font-mono); }
 a { color: var(--accent); }
 a:hover { color: var(--accent-hover); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -67,6 +70,7 @@ button.primary:hover { background: var(--accent-hover); border-color: var(--acce
   color: var(--text);
 }
 :where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--accent); }
+:where(input, select, textarea) { font-family: inherit; }
 ::placeholder { color: var(--muted); opacity: 1; }
 main { max-width: 60rem; margin: 0 auto; padding: 1rem; }
 .muted { color: var(--muted); }
