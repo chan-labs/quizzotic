@@ -5,12 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>{{.Title}} · Quizzotic</title>
+<link rel="icon" type="image/svg+xml" href="{{static "brand/favicon.svg"}}">
 <link rel="stylesheet" href="{{static "tokens.css"}}">
 <link rel="stylesheet" href="{{static "app.css"}}">
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="/">Quizzotic</a>
+  <a class="brand" href="/">
+    <img class="mark-light" src="{{static "brand/logomark.svg"}}" alt="" width="32" height="32">
+    <img class="mark-dark" src="{{static "brand/logomark-dark.svg"}}" alt="" width="32" height="32">
+    Quizzotic
+  </a>
   <nav aria-label="Main">
     {{range .Nav}}<a href="{{.Href}}"{{if eq .Href $.Path}} aria-current="page"{{end}}>{{.Label}}</a>
     {{end}}

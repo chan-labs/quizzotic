@@ -119,6 +119,7 @@ func RedirectToLogin(w http.ResponseWriter, r *http.Request) {
 // (behind the Gate).
 func (w *Web) Register(mux *http.ServeMux) {
 	mux.Handle("GET /static/", http.StripPrefix("/static/", w.static))
+	mux.HandleFunc("GET /favicon.ico", w.faviconICO)
 	mux.Handle("GET /{$}", w.gate(http.HandlerFunc(w.today)))
 	w.registerProblems(mux)
 	w.registerDrafts(mux)
@@ -128,6 +129,18 @@ func (w *Web) Register(mux *http.ServeMux) {
 	w.registerSettings(mux)
 	w.registerMetrics(mux)
 	w.registerTagOps(mux)
+}
+
+// faviconICO answers the /favicon.ico that browsers ask for on documents with
+// no icon link (raw files, error pages) by pointing at the SVG icon.
+func (w *Web) faviconICO(rw http.ResponseWriter, r *http.Request) {
+	target, err := w.static.url("brand/favicon.svg")
+	if err != nil {
+		http.NotFound(rw, r)
+		return
+	}
+	rw.Header().Set("Cache-Control", "public, max-age=86400")
+	http.Redirect(rw, r, target, http.StatusFound)
 }
 
 func (w *Web) gate(h http.Handler) http.Handler {

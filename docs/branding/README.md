@@ -1,6 +1,8 @@
 # Quizzotic branding (draft)
 
-> **Draft for the maintainer to choose from.** Five directions, none adopted yet. **Option D is the recommended one:** it follows the Chan Labs brand (Quizzotic is a Chan Labs project). A to C predate that brand. Nothing else in the repository references these files.
+> **Option D is in use:** the web UI shows its logomark in the page header and its favicon in the browser tab. It follows the Chan Labs brand (Quizzotic is a Chan Labs project). A to C predate that brand and nothing uses them.
+>
+> The files here are the source. The web UI serves copies from `internal/web/static/brand/`: `logomark.svg` and `logomark-dark.svg` unchanged, and one `favicon.svg` that is option D's `favicon.svg` plus the `favicon-dark.svg` colors under `prefers-color-scheme: dark`. Change a file here first, then update its copy; a test fails if they drift.
 
 Each option contains:
 
