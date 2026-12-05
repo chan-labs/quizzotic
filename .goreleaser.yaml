@@ -31,6 +31,13 @@ archives:
       - NOTICE
       - README.md
       - quizzotic.example.yaml
+      # The embedded web fonts are SIL OFL 1.1: ship each licence as a file too.
+      - src: internal/web/static/fonts/inter-tight/OFL.txt
+        dst: licenses/inter-tight
+        strip_parent: true
+      - src: internal/web/static/fonts/jetbrains-mono/OFL.txt
+        dst: licenses/jetbrains-mono
+        strip_parent: true
 
 checksum:
   name_template: checksums.txt

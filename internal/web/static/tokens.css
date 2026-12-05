@@ -9,7 +9,10 @@
  * weights 400-700, from the upstream variable TTFs: Inter Tight from
  * google/fonts at commit 0b58fb370093f9a9f4ff785d94405710b79de67c
  * (ofl/intertight), JetBrains Mono from the JetBrains/JetBrainsMono v2.304
- * release. Built with fonttools 4.59.0 and brotli:
+ * release (fonts/variable/JetBrainsMono[wght].ttf). Built with
+ * fonttools==4.59.0 and brotli==1.2.0. Both commands embed the build time, so
+ * a byte-identical rebuild also needs SOURCE_DATE_EPOCH exported:
+ * 1796428309 for Inter Tight, 1796428311 for JetBrains Mono.
  *   fonttools varLib.instancer <ttf> wght=400:700 -o <out.ttf>
  *   pyftsubset <out.ttf> --unicodes=<the unicode-range below>
  *     --layout-features=kern,liga,calt,ccmp,locl,mark,mkmk,tnum,case

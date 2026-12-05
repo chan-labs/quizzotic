@@ -6,7 +6,7 @@
 
 Each option contains:
 
-- `logomark.svg` / `logomark-dark.svg`: square icon (64x64 viewBox), legible from 16 px to 512 px.
+- `logomark.svg` / `logomark-dark.svg`: square icon (64x64 viewBox), legible from 16 px to 512 px. Option D is the exception: its logomark holds only from 32 px up, and its favicon covers 16 to 24 px.
 - `logo.svg` / `logo-dark.svg`: mark plus the "Quizzotic" wordmark (260x64 viewBox).
 
 Option D also has `favicon.svg` / `favicon-dark.svg` (64x64 viewBox), a heavier drawing for 16 to 24 px, because the Chan Labs brand gives every mark a separate favicon for those sizes.
