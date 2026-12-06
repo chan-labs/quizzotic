@@ -18,11 +18,15 @@ var (
 	cssRadius = regexp.MustCompile(`(?i)\bborder(?:-[a-z]+-[a-z]+)?-radius\s*:\s*([^;}]*)`)
 	// A radius value is made of radius tokens, 0 and inherit only.
 	cssRadiusValue = regexp.MustCompile(`^(?:(?:var\(--ds-radius-[a-z]+\)|0|inherit|/)(?:\s+|$))+(?:!important)?$`)
+	// A declaration of a design-system token (--ds-*, radii included). Reads
+	// such as var(--ds-bg) have no colon after the name.
+	cssDSDecl = regexp.MustCompile(`--ds-[a-z0-9-]+\s*:`)
 	// The documented error-on-raised override, in app.css's dark block only.
 	cssOverride = regexp.MustCompile(`(@media \(prefers-color-scheme: dark\) \{\s*:root \{[^}]*)--error-on-raised: #ea6e80;`)
 )
 
-// cssLiterals returns the colours and radii that css hard-codes. name is the
+// cssLiterals returns the colours and radii that css hard-codes, and any
+// --ds-* token it declares itself. name is the
 // file's path in staticFS.
 func cssLiterals(name, css string) []string {
 	css = cssComment.ReplaceAllString(css, "")
@@ -30,6 +34,7 @@ func cssLiterals(name, css string) []string {
 		css = cssOverride.ReplaceAllString(css, "$1")
 	}
 	got := cssColour.FindAllString(css, -1)
+	got = append(got, cssDSDecl.FindAllString(css, -1)...)
 	for _, m := range cssRadius.FindAllStringSubmatch(css, -1) {
 		if !cssRadiusValue.MatchString(strings.TrimSpace(m[1])) {
 			got = append(got, strings.TrimSpace(m[0]))
@@ -38,7 +43,7 @@ func cssLiterals(name, css string) []string {
 	return got
 }
 
-// Colours and radii live in tokens.css. The one exception is the documented
+// Colours, radii and --ds-* tokens live in tokens.css. The one exception is the documented
 // error-on-raised override in app.css.
 func TestStaticCSSColoursAndRadiiComeFromTokens(t *testing.T) {
 	var files []string
@@ -84,6 +89,10 @@ func TestCSSLiteralDetection(t *testing.T) {
 		{"static/a.css", "a { border-radius: var(--ds-radius-board) 3px }", true},
 		{"static/a.css", "a { border-radius: var(--ds-radius-board, 3px) }", true},
 		{"static/a.css", "a { border-radius: var(--my-radius) }", true},
+		{"static/a.css", ":root { --ds-bg: var(--x); }", true},
+		{"static/a.css", "a { --ds-radius-card : 0 }", true},
+		{"static/a.css", "@media (min-width: 1px) { :root{--ds-radius-pill:9px} }", true},
+		{"static/a.css", "a { color: var(--ds-ink); border-radius: var(--ds-radius-card) }", false},
 		{"static/a.css", dark, true},
 		{"static/app.css", ":root { --error-on-raised: #ea6e80; }", true},
 		{"static/app.css", dark + " a { color: #ea6e80 }", true},

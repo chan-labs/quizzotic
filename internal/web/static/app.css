@@ -59,6 +59,13 @@ a:hover { color: var(--accent-hover); }
 .topbar nav { display: flex; flex-wrap: wrap; gap: 0.75rem; flex: 1; }
 .topbar nav a[aria-current="page"] { font-weight: 700; }
 .logout { margin: 0; }
+/* Narrow screens: logomark, title and sign-out share the first row; the nav
+   gets its own row below instead of wrapping beside them. */
+@media (max-width: 40rem) {
+  .brand { flex: 1; }
+  .topbar { gap: 0.5rem 1rem; }
+  .topbar nav { order: 1; flex: 0 0 100%; gap: 0.25rem 0.75rem; }
+}
 button {
   font: inherit;
   padding: 0.25rem 0.75rem;
