@@ -95,3 +95,10 @@ main { max-width: 60rem; margin: 0 auto; padding: 1rem; }
 .settings input { padding: 0.4rem; border: 1px solid var(--frame); border-radius: var(--ds-radius-control); background: var(--surface); color: var(--text); font: inherit; }
 .error { color: var(--error); }
 .notice { color: var(--muted); }
+/* A table wider than the screen scrolls in its own box, not the whole page.
+   position: relative keeps .sr-only text inside the box too. */
+.table-scroll { position: relative; overflow-x: auto; }
+/* Fieldsets default to their content's width, which can exceed the screen. */
+fieldset { min-width: 0; }
+/* A select is as wide as its longest option unless capped. */
+:where(select) { max-width: 100%; }

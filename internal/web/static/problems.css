@@ -6,13 +6,14 @@ table.problems th, table.problems td { text-align: left; padding: 0.4rem 0.5rem;
 .errors.conflict { padding-left: 1rem; }
 .notice { border: 1px solid var(--accent); border-radius: var(--ds-radius-board); padding: 0.5rem 1rem; }
 .editor { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.5rem; align-items: start; }
-@media (max-width: 50rem) { .editor { grid-template-columns: 1fr; } }
+@media (max-width: 50rem) { .editor { grid-template-columns: minmax(0, 1fr); } }
 .editor label.block { display: block; margin-bottom: 1rem; }
 .editor textarea, .editor input[type="text"] { width: 100%; font: inherit; background: var(--surface); color: var(--text); border: 1px solid var(--frame); border-radius: var(--ds-radius-control); padding: 0.25rem 0.5rem; }
 .editor fieldset { margin: 0 0 1rem; border: 1px solid var(--border); border-radius: var(--ds-radius-board); }
 .editor fieldset label { display: block; }
 .editor .row { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.4rem; }
 .editor .blank-row { flex-wrap: wrap; }
+.editor .blank-row label { min-width: 0; max-width: 100%; }
 .editor .blank-row textarea { flex: 1 1 12rem; width: auto; }
 .editor label.tag { display: inline-block; margin-right: 1rem; }
 button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
