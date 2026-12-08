@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Web UI: on narrow screens, wide tables now scroll inside their own keyboard-focusable box, and the fill-in-the-blanks editor and the tag operation forms fit the screen, and long names, URLs and other unbroken text wrap, so no page scrolls sideways at 360px.
 - On Postgres, a settings save that overlaps another can no longer skip the card recompute and leave cards scheduled at a retention other than the stored one: the save now locks the user's row before comparing old and new values.
 - Changing desired retention twice at nearly the same moment can no longer leave cards scheduled at the older value: the recompute now reads the stored setting in its own transaction.
 

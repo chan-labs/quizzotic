@@ -10,6 +10,7 @@
 
 {{define "datatable"}}<details class="chart-data">
 <summary>Show data as a table</summary>
+<div class="table-scroll" role="region" aria-label="{{.Title}} data" tabindex="0">
 <table>
   <caption class="muted">{{.Title}}</caption>
   <thead><tr>{{range .Table.Head}}<th scope="col">{{.}}</th>{{end}}</tr></thead>
@@ -17,6 +18,7 @@
   {{range .Table.Rows}}<tr>{{range $i, $c := .}}{{if eq $i 0}}<th scope="row">{{$c}}</th>{{else}}<td>{{$c}}</td>{{end}}{{end}}</tr>
   {{end}}</tbody>
 </table>
+</div>
 </details>{{end}}
 
 {{define "barchart"}}<figure class="chart">

@@ -31,6 +31,7 @@
   <fieldset>
     <legend>Items, in quiz order</legend>
     {{if .F.Items}}
+    <div class="table-scroll" role="region" aria-label="Quiz items" tabindex="0">
     <table class="quiz-items">
       <thead><tr><th>Position</th><th>Problem</th><th>Remove</th></tr></thead>
       <tbody>
@@ -42,6 +43,7 @@
       {{end}}
       </tbody>
     </table>
+    </div>
     <p class="muted">Renumber positions to reorder; items sort by position when you save.</p>
     {{else}}<p class="muted">No items yet.</p>{{end}}
   </fieldset>

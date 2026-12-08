@@ -19,3 +19,9 @@ button.primary { background: var(--accent); color: var(--accent-text); border-co
 .preview { border: 1px solid var(--border); border-radius: var(--ds-radius-board); padding: 0.5rem 1rem; background: var(--surface); }
 .preview .blank { display: inline-block; min-width: 4rem; border-bottom: 2px solid var(--text); }
 .preview .key { color: var(--accent); font-weight: 700; }
+/* Narrow screens: columns and labels shrink below their content's width. */
+@media (max-width: 40rem) {
+  .filters label { min-width: 0; max-width: 100%; }
+  .editor { grid-template-columns: minmax(0, 1fr); }
+  .editor .blank-row label { min-width: 0; max-width: 100%; }
+}

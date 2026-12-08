@@ -95,3 +95,18 @@ main { max-width: 60rem; margin: 0 auto; padding: 1rem; }
 .settings input { padding: 0.4rem; border: 1px solid var(--frame); border-radius: var(--ds-radius-control); background: var(--surface); color: var(--text); font: inherit; }
 .error { color: var(--error); }
 .notice { color: var(--muted); }
+/* A table wider than the screen scrolls in its own box, not the whole page.
+   position: relative keeps .sr-only text inside the box too. */
+.table-scroll { position: relative; overflow-x: auto; }
+/* Narrow screens only, so wider layouts are untouched. Fieldsets and selects
+   shrink below their content's width, and long unbroken words (tag names,
+   URLs) wrap. Tables keep words whole and scroll instead, and buttons keep
+   their labels whole. */
+@media (max-width: 40rem) {
+  fieldset { min-width: 0; }
+  :where(select) { max-width: 100%; }
+  main { overflow-wrap: anywhere; }
+  table, button { overflow-wrap: normal; }
+  main pre { white-space: pre-wrap; }
+  main img { max-width: 100%; height: auto; }
+}

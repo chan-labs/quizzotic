@@ -41,6 +41,7 @@
 </form>
 {{if .Errors}}<ul class="errors" role="alert">{{range .Errors}}<li><strong>{{.Field}}</strong>: {{.Detail}}</li>{{end}}</ul>{{end}}
 {{if .Rows}}
+<div class="table-scroll" role="region" aria-label="Problem list" tabindex="0">
 <table class="problems">
   <thead><tr><th>Prompt</th><th>Type</th><th>Status</th><th>Version</th><th>By</th><th>Updated</th></tr></thead>
   <tbody>
@@ -51,6 +52,7 @@
   {{end}}
   </tbody>
 </table>
+</div>
 {{else if not .Errors}}<p class="muted">No problems match.</p>{{end}}
 {{if .NextURL}}<p><a href="{{.NextURL}}">Next page</a></p>{{end}}
 {{end}}

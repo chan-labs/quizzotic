@@ -6,6 +6,7 @@
 {{with .Data}}
 {{with .Notice}}<p class="notice" role="status">{{.}}</p>{{end}}
 {{if .Rows}}
+<div class="table-scroll" role="region" aria-label="Quiz list" tabindex="0">
 <table class="quizzes">
   <thead><tr><th>Title</th><th>Status</th><th>Items</th><th>Start</th></tr></thead>
   <tbody>
@@ -21,6 +22,7 @@
   {{end}}
   </tbody>
 </table>
+</div>
 {{else}}<p class="muted">No quizzes yet.</p>{{end}}
 {{if .NextURL}}<p><a href="{{.NextURL}}">Next page</a></p>{{end}}
 {{end}}

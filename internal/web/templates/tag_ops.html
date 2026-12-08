@@ -14,6 +14,7 @@
   <p class="muted">Proposed by {{.By}} on {{.Created}}.</p>
   {{if .PreviewError}}<p class="error" role="alert">This operation no longer applies: {{.PreviewError}}. Reject it.</p>
   {{else if .HasPreview}}
+  <div class="table-scroll" role="region" aria-label="Preview of {{.Summary}}" tabindex="0">
   <table class="tags">
     <caption>Preview: {{.Affected}} problem{{if ne .Affected 1}}s{{end}} change tags. No attempt history changes.</caption>
     <thead><tr><th scope="col">Tag</th><th scope="col">Status afterwards</th><th scope="col">Problems before</th><th scope="col">Problems after</th></tr></thead>
@@ -21,7 +22,8 @@
       <th scope="row">{{.Name}} <span class="muted">({{.Slug}}){{if .Created}} new{{end}}</span></th>
       <td>{{.Status}}</td><td>{{.Before}}</td><td>{{.After}}</td></tr>
     {{end}}</tbody>
-  </table>{{end}}
+  </table>
+  </div>{{end}}
   <div class="actions">
     {{if not .PreviewError}}<form method="post" action="/tag-operations/{{.ID}}/apply">
       <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
@@ -41,6 +43,7 @@
 <section aria-labelledby="applied-h">
 <h2 id="applied-h">Applied</h2>
 {{if .Applied}}
+<div class="table-scroll" role="region" aria-label="Applied operations" tabindex="0">
 <table class="tags">
   <caption class="sr-only">Applied tag operations, newest first</caption>
   <thead><tr><th scope="col">Operation</th><th scope="col">Proposed by</th><th scope="col">Applied (UTC)</th><th scope="col">Result</th><th scope="col">Revert</th></tr></thead>
@@ -66,12 +69,14 @@
   </tr>
   {{end}}</tbody>
 </table>
+</div>
 {{else}}<p class="muted">No operation has been applied yet.</p>{{end}}
 </section>
 
 <section aria-labelledby="rejected-h">
 <h2 id="rejected-h">Rejected</h2>
 {{if .Rejected}}
+<div class="table-scroll" role="region" aria-label="Rejected operations" tabindex="0">
 <table class="tags">
   <caption class="sr-only">Rejected tag operations, newest first</caption>
   <thead><tr><th scope="col">Operation</th><th scope="col">Proposed by</th><th scope="col">Rejected by</th><th scope="col">Rejected (UTC)</th></tr></thead>
@@ -83,6 +88,7 @@
   </tr>
   {{end}}</tbody>
 </table>
+</div>
 {{else}}<p class="muted">No operation has been rejected.</p>{{end}}
 </section>
 {{end}}
