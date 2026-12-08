@@ -57,7 +57,9 @@ func TestTablesScrollInsideTheirOwnRegion(t *testing.T) {
 }
 
 // Content other than tables has to shrink or wrap to fit a narrow screen.
-// Go tests can't lay a page out, so this pins the rules that do it.
+// Go tests can't lay a page out, so this pins the rules that do it. Apart from
+// the table box, they must sit in a media block, so wider screens keep their
+// layout.
 func TestNarrowScreenRules(t *testing.T) {
 	for _, tc := range []struct{ file, selector, decl string }{
 		// position: relative keeps absolutely positioned .sr-only text inside
@@ -75,18 +77,28 @@ func TestNarrowScreenRules(t *testing.T) {
 		{"problems.css", ".filters label", "min-width: 0"},
 		{"problems.css", ".filters label", "max-width: 100%"},
 		{"problems.css", ".editor .blank-row label", "min-width: 0"},
-		{"tagops.css", "form.tagop", "grid-template-columns: minmax(0, 1fr)"},
-		{"tagops.css", "form.tagop label", "grid-template-columns: minmax(0, 1fr)"},
+		{"problems.css", ".editor", "grid-template-columns: minmax(0, 1fr)"},
+		{"tagops.css", "form.tagop, form.tagop label", "grid-template-columns: minmax(0, 1fr)"},
 		{"tagops.css", "form.tagop label.check", "display: block"},
 	} {
 		css, err := fs.ReadFile(staticFS, "static/"+tc.file)
 		if err != nil {
 			t.Fatal(err)
 		}
-		rule := regexp.MustCompile(`(?m)^\s*` + regexp.QuoteMeta(tc.selector) + ` \{([^}]*)\}`)
+		// Rules inside a media block are indented; top-level rules are not.
+		indent := ""
+		narrow := tc.selector != ".table-scroll"
+		if narrow {
+			indent = `[ \t]+`
+		}
+		rule := regexp.MustCompile(`(?m)^` + indent + regexp.QuoteMeta(tc.selector) + ` \{([^}]*)\}`)
 		found := false
 		for _, m := range rule.FindAllSubmatch(css, -1) {
 			found = found || strings.Contains(string(m[1]), tc.decl)
+		}
+		everywhere := regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(tc.selector) + ` \{[^}]*` + regexp.QuoteMeta(tc.decl))
+		if narrow && everywhere.Match(css) {
+			t.Errorf("%s: %q applies %q at every width", tc.file, tc.selector, tc.decl)
 		}
 		if !found {
 			t.Errorf("%s: no %q rule with %q", tc.file, tc.selector, tc.decl)

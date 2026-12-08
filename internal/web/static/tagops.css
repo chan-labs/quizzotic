@@ -1,11 +1,13 @@
 .tag-actions { margin: 0 0 1rem; }
-form.tagop { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; max-width: 40rem; }
+form.tagop { display: grid; gap: 1rem; max-width: 40rem; }
 form.tagop.wide { max-width: none; }
-form.tagop label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
+form.tagop label { display: grid; gap: 0.25rem; }
 form.tagop label.check { display: flex; gap: 0.5rem; align-items: center; }
-/* Narrow screens: checkbox, name and slug wrap as one run of text; as flex
-   items their longest words would add up to more than the screen. */
+/* Narrow screens: columns shrink below their content's width. Checkbox, name
+   and slug wrap as one run of text; as flex items their longest words would
+   add up to more than the screen. */
 @media (max-width: 40rem) {
+  form.tagop, form.tagop label { grid-template-columns: minmax(0, 1fr); }
   form.tagop label.check { display: block; }
 }
 form.tagop input:not([type="checkbox"]):not([type="hidden"]), form.tagop select { padding: 0.4rem; border: 1px solid var(--frame); border-radius: var(--ds-radius-control); background: var(--surface); color: var(--text); font: inherit; }
