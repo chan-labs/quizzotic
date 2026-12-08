@@ -3,6 +3,11 @@ form.tagop { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; ma
 form.tagop.wide { max-width: none; }
 form.tagop label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
 form.tagop label.check { display: flex; gap: 0.5rem; align-items: center; }
+/* Narrow screens: checkbox, name and slug wrap as one run of text; as flex
+   items their longest words would add up to more than the screen. */
+@media (max-width: 40rem) {
+  form.tagop label.check { display: block; }
+}
 form.tagop input:not([type="checkbox"]):not([type="hidden"]), form.tagop select { padding: 0.4rem; border: 1px solid var(--frame); border-radius: var(--ds-radius-control); background: var(--surface); color: var(--text); font: inherit; }
 form.tagop fieldset { border: 1px solid var(--border); border-radius: var(--ds-radius-board); display: grid; gap: 0.5rem; }
 form.tagop .row { display: flex; flex-wrap: wrap; gap: 0.75rem; }

@@ -102,3 +102,9 @@ main { max-width: 60rem; margin: 0 auto; padding: 1rem; }
 fieldset { min-width: 0; }
 /* A select is as wide as its longest option unless capped. */
 :where(select) { max-width: 100%; }
+/* Long unbroken words (tag names, URLs) wrap. Tables keep words whole and
+   scroll instead, and buttons keep their labels whole. */
+main { overflow-wrap: anywhere; }
+table, button { overflow-wrap: normal; }
+main pre { white-space: pre-wrap; }
+main img { max-width: 100%; height: auto; }

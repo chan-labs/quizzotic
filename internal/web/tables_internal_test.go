@@ -54,17 +54,42 @@ func TestTablesScrollInsideTheirOwnRegion(t *testing.T) {
 	if tables == 0 {
 		t.Fatal("found no tables; is the pattern stale?")
 	}
+}
 
-	css, err := fs.ReadFile(staticFS, "static/app.css")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// position: relative keeps absolutely positioned .sr-only text inside the
-	// box; without it such text still widens the page.
-	rule := regexp.MustCompile(`(?m)^\.table-scroll \{([^}]*)\}`).FindSubmatch(css)
-	for _, decl := range []string{"overflow-x: auto", "position: relative"} {
-		if rule == nil || !strings.Contains(string(rule[1]), decl) {
-			t.Errorf("app.css .table-scroll rule lacks %q", decl)
+// Content other than tables has to shrink or wrap to fit a narrow screen.
+// Go tests can't lay a page out, so this pins the rules that do it.
+func TestNarrowScreenRules(t *testing.T) {
+	for _, tc := range []struct{ file, selector, decl string }{
+		// position: relative keeps absolutely positioned .sr-only text inside
+		// the box; without it such text still widens the page.
+		{"app.css", ".table-scroll", "position: relative"},
+		{"app.css", ".table-scroll", "overflow-x: auto"},
+		// Long unbroken words (names, URLs) wrap, except in tables, which
+		// scroll instead of breaking words to fit.
+		{"app.css", "main", "overflow-wrap: anywhere"},
+		{"app.css", "table, button", "overflow-wrap: normal"},
+		{"app.css", "main pre", "white-space: pre-wrap"},
+		{"app.css", "main img", "max-width: 100%"},
+		{"app.css", "fieldset", "min-width: 0"},
+		{"app.css", ":where(select)", "max-width: 100%"},
+		{"problems.css", ".filters label", "min-width: 0"},
+		{"problems.css", ".filters label", "max-width: 100%"},
+		{"problems.css", ".editor .blank-row label", "min-width: 0"},
+		{"tagops.css", "form.tagop", "grid-template-columns: minmax(0, 1fr)"},
+		{"tagops.css", "form.tagop label", "grid-template-columns: minmax(0, 1fr)"},
+		{"tagops.css", "form.tagop label.check", "display: block"},
+	} {
+		css, err := fs.ReadFile(staticFS, "static/"+tc.file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rule := regexp.MustCompile(`(?m)^\s*` + regexp.QuoteMeta(tc.selector) + ` \{([^}]*)\}`)
+		found := false
+		for _, m := range rule.FindAllSubmatch(css, -1) {
+			found = found || strings.Contains(string(m[1]), tc.decl)
+		}
+		if !found {
+			t.Errorf("%s: no %q rule with %q", tc.file, tc.selector, tc.decl)
 		}
 	}
 }
