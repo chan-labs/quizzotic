@@ -98,15 +98,25 @@ main { max-width: 60rem; margin: 0 auto; padding: 1rem; }
 /* A table wider than the screen scrolls in its own box, not the whole page.
    position: relative keeps .sr-only text inside the box too. */
 .table-scroll { position: relative; overflow-x: auto; }
-/* Narrow screens only, so wider layouts are untouched. Fieldsets and selects
-   shrink below their content's width, and long unbroken words (tag names,
-   URLs) wrap. Tables keep words whole and scroll instead, and buttons keep
-   their labels whole. */
+/* Long unbroken content stays inside the page at every width. break-word only
+   splits a word that cannot fit on a line of its own, and never narrows a
+   table column, so ordinary words stay whole. Boxes that would otherwise grow
+   to their content (fieldsets, selects, images) may shrink, and code blocks
+   scroll in their own box. */
+main { overflow-wrap: break-word; }
+fieldset { min-width: 0; }
+:where(select) { max-width: 100%; }
+main pre { overflow-x: auto; }
+main img { max-width: 100%; height: auto; }
+/* A wrapped checkbox or radio label lines up with its text, not the box.
+   Review's .choice rows are flex and line up already. */
+main label:not(.choice):has(> input[type="checkbox"], > input[type="radio"]) { padding-left: 1.5rem; }
+main label:not(.choice) > :is(input[type="checkbox"], input[type="radio"]) { width: 1rem; margin: 0 0.5rem 0 -1.5rem; }
+/* Narrow screens also wrap inside words wherever that lets a box shrink.
+   Tables keep words whole and scroll instead, buttons keep their labels
+   whole, and code wraps. */
 @media (max-width: 40rem) {
-  fieldset { min-width: 0; }
-  :where(select) { max-width: 100%; }
   main { overflow-wrap: anywhere; }
   table, button { overflow-wrap: normal; }
   main pre { white-space: pre-wrap; }
-  main img { max-width: 100%; height: auto; }
 }

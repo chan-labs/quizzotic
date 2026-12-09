@@ -22,7 +22,10 @@ func RenderMarkdown(src string) template.HTML {
 	if err := md.Convert([]byte(src), &buf); err != nil {
 		return template.HTML(template.HTMLEscapeString(src)) //nolint:gosec // G203: HTML-escaped source
 	}
-	return template.HTML(buf.String()) //nolint:gosec // G203: goldmark with raw HTML disabled and dangerous URLs filtered
+	// A code block scrolls in its own box, so it takes focus to be scrolled
+	// from the keyboard. Source text is escaped, so "<pre>" is only goldmark's.
+	out := strings.ReplaceAll(buf.String(), "<pre>", `<pre tabindex="0">`)
+	return template.HTML(out) //nolint:gosec // G203: goldmark with raw HTML disabled and dangerous URLs filtered
 }
 
 // blankMarker matches a cloze {{id}} marker. It cannot span a tag: goldmark
