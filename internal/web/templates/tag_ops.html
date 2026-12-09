@@ -14,9 +14,9 @@
   <p class="muted">Proposed by {{.By}} on {{.Created}}.</p>
   {{if .PreviewError}}<p class="error" role="alert">This operation no longer applies: {{.PreviewError}}. Reject it.</p>
   {{else if .HasPreview}}
+  <p class="preview-caption" id="op-{{.ID}}-preview">Preview: {{.Affected}} problem{{if ne .Affected 1}}s{{end}} change tags. No attempt history changes.</p>
   <div class="table-scroll" role="region" aria-label="Preview of {{.Summary}}" tabindex="0">
-  <table class="tags">
-    <caption>Preview: {{.Affected}} problem{{if ne .Affected 1}}s{{end}} change tags. No attempt history changes.</caption>
+  <table class="tags" aria-labelledby="op-{{.ID}}-preview">
     <thead><tr><th scope="col">Tag</th><th scope="col">Status afterwards</th><th scope="col">Problems before</th><th scope="col">Problems after</th></tr></thead>
     <tbody>{{range .Effects}}<tr>
       <th scope="row">{{.Name}} <span class="muted">({{.Slug}}){{if .Created}} new{{end}}</span></th>

@@ -45,3 +45,15 @@ func TestBlankMarkersOnlyInText(t *testing.T) {
 		t.Errorf("buildPreview paragraph = %s, want a blank", got)
 	}
 }
+
+// Code blocks, fenced or indented, can be focused to scroll them; the text
+// "<pre>" written in a source stays text.
+func TestRenderMarkdownCodeBlocksTakeFocus(t *testing.T) {
+	got := string(RenderMarkdown("```go\nx\n```\n\n    y\n\n`<pre>`"))
+	if n := strings.Count(got, `<pre tabindex="0"><code`); n != 2 {
+		t.Errorf("focusable code blocks = %d, want 2: %s", n, got)
+	}
+	if !strings.Contains(got, "<code>&lt;pre&gt;</code>") {
+		t.Errorf("code span changed: %s", got)
+	}
+}
