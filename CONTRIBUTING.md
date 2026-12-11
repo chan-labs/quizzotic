@@ -15,7 +15,7 @@ Thanks for helping. Please read the [Code of Conduct](CODE_OF_CONDUCT.md). The d
 ## Development
 
 ```sh
-mise install          # once: Go, Node and golangci-lint at the pinned versions
+mise install          # once: Go, Node, golangci-lint, gopls and the other tools in mise.toml
 mise run doctor       # check this machine: tools, gh auth/scopes, docker, git identity/signing, push access
 mise run build        # build the quizzotic binary
 mise run test         # go test -race ./...
