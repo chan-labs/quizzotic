@@ -11,6 +11,7 @@ goreleaser = "2.12.0" # prebuilt binary; keep in step with goreleaser-action `ve
 actionlint = "1.7.12" # lints .github/workflows (and their shell steps via shellcheck)
 shellcheck = "0.11.0" # used by actionlint
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.9.0" # known-vulnerability check (not in go.mod)
+"go:golang.org/x/tools/gopls" = "0.24.0" # Go language server for editors and agents; building it needs GOTOOLCHAIN=auto (newer Go)
 
 [tasks.doctor]
 description = "Check this machine (tools, gh auth, docker, git identity/signing, push access); changes nothing"

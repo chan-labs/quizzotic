@@ -42,6 +42,14 @@ else
 	missing govulncheck "mise install; 'mise run vulncheck' can't run (CI still runs it)"
 fi
 
+# Run it rather than look it up, as for shellcheck below.
+gopls_version="$(gopls version 2>/dev/null | sed -n 's/^golang.org\/x\/tools\/gopls //p')"
+if [ -n "$gopls_version" ]; then
+	ok gopls "$gopls_version"
+else
+	missing gopls "mise install; editors and coding agents get no Go language server"
+fi
+
 if command -v goreleaser >/dev/null 2>&1; then
 	ok goreleaser "$(goreleaser --version 2>/dev/null | sed -n 's/^GitVersion: *//p')"
 else
