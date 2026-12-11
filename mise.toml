@@ -2,7 +2,7 @@
 # CI uses the same file (jdx/mise-action), so local and CI results match.
 
 [tools]
-go = "1.26.11"
+go = "1.26.12"
 uv = "0.9"  # Python scripts (tools/fsrs-vectors)
 node = "22" # Redocly (openapi-lint)
 golangci-lint = "2.15.0" # lint + format (replaces go vet, staticcheck and gofmt)
