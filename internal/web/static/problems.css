@@ -15,7 +15,8 @@ table.problems th, table.problems td { text-align: left; padding: 0.4rem 0.5rem;
 .editor .blank-row { flex-wrap: wrap; }
 .editor .blank-row textarea { flex: 1 1 100%; width: auto; }
 .editor .blank-row label { min-width: 0; max-width: 100%; }
-.editor label.tag { display: inline-block; max-width: 100%; margin-right: 1rem; }
+/* The margin counts toward the row, so a long name leaves room for it. */
+.editor label.tag { display: inline-block; max-width: calc(100% - 1rem); margin-right: 1rem; }
 button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 .preview { border: 1px solid var(--border); border-radius: var(--ds-radius-board); padding: 0.5rem 1rem; background: var(--surface); }
 .preview .blank { display: inline-block; min-width: 4rem; border-bottom: 2px solid var(--text); }
