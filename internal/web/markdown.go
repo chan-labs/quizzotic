@@ -16,15 +16,21 @@ import (
 // replaced by a comment, and javascript:/data: link targets are dropped.
 var md = goldmark.New()
 
+// codeBlockOpen opens a code block, which scrolls in its own box, so it takes
+// focus to be scrolled from the keyboard and has a name to be announced by.
+// static/code-blocks.js drops the tab stop from blocks with nothing to scroll;
+// without scripts every block keeps it. The role is needed for the name: a
+// bare <pre> may not be labelled.
+const codeBlockOpen = `<pre tabindex="0" role="group" aria-label="Code block">`
+
 // RenderMarkdown converts untrusted Markdown to HTML that is safe to embed.
 func RenderMarkdown(src string) template.HTML {
 	var buf bytes.Buffer
 	if err := md.Convert([]byte(src), &buf); err != nil {
 		return template.HTML(template.HTMLEscapeString(src)) //nolint:gosec // G203: HTML-escaped source
 	}
-	// A code block scrolls in its own box, so it takes focus to be scrolled
-	// from the keyboard. Source text is escaped, so "<pre>" is only goldmark's.
-	out := strings.ReplaceAll(buf.String(), "<pre>", `<pre tabindex="0">`)
+	// Source text is escaped, so "<pre>" is only goldmark's.
+	out := strings.ReplaceAll(buf.String(), "<pre>", codeBlockOpen)
 	return template.HTML(out) //nolint:gosec // G203: goldmark with raw HTML disabled and dangerous URLs filtered
 }
 

@@ -76,6 +76,11 @@ func TestTablesScrollInsideTheirOwnRegion(t *testing.T) {
 // rest must apply at every width.
 func TestContainmentRules(t *testing.T) {
 	const everyWidth, narrowOnly = false, true
+	// Checkbox and radio labels, and the box inside one.
+	const (
+		labelled = `main label:not(.choice):has(> input[type="checkbox"], > input[type="radio"])`
+		box      = `main label:not(.choice) > :is(input[type="checkbox"], input[type="radio"])`
+	)
 	for _, tc := range []struct {
 		file, selector, decl string
 		narrow               bool
@@ -97,13 +102,29 @@ func TestContainmentRules(t *testing.T) {
 		{"problems.css", ".filters label", "min-width: 0", everyWidth},
 		{"problems.css", ".filters label", "max-width: 100%", everyWidth},
 		{"problems.css", ".editor .blank-row label", "min-width: 0", everyWidth},
-		{"problems.css", ".editor label.tag", "max-width: 100%", everyWidth},
+		{"problems.css", ".editor label.tag", "max-width: calc(100% - 1rem)", everyWidth},
+		{"problems.css", ".editor label.tag", "margin-right: 1rem", everyWidth},
 		{"tagops.css", "form.tagop", "grid-template-columns: minmax(0, 1fr)", everyWidth},
 		{"tagops.css", "form.tagop label", "grid-template-columns: minmax(0, 1fr)", everyWidth},
 		{"tagops.css", "form.tagop fieldset", "grid-template-columns: minmax(0, 1fr)", everyWidth},
 		{"tagops.css", "form.tagop .row label", "min-width: 0", everyWidth},
 		{"tagops.css", "form.tagop label.check", "display: block", everyWidth},
 		{"review.css", ".choice > span", "min-width: 0", everyWidth},
+		// A cloze blank's input never grows wider than its line, and the
+		// editor's accepted-answers box takes a row of its own.
+		{"review.css", ".blank-input", "max-width: 100%", everyWidth},
+		{"problems.css", ".editor .blank-row", "flex-wrap: wrap", everyWidth},
+		{"problems.css", ".editor .blank-row textarea", "flex: 1 1 100%", everyWidth},
+		// Hanging indent: the label pads its text and the box sits in the
+		// padding, out of the text flow, so every line starts at the same
+		// place and a long unbroken name starts beside the box.
+		{"app.css", labelled, "position: relative", everyWidth},
+		{"app.css", labelled, "padding-left: 1.5rem", everyWidth},
+		{"app.css", box, "position: absolute", everyWidth},
+		{"app.css", box, "left: 0", everyWidth},
+		{"app.css", box, "width: 1rem", everyWidth},
+		{"app.css", box, "margin: 0", everyWidth},
+		{"app.css", ":where(" + labelled + ")", "display: inline-block", everyWidth},
 	} {
 		css, err := fs.ReadFile(staticFS, "static/"+tc.file)
 		if err != nil {

@@ -108,10 +108,16 @@ fieldset { min-width: 0; }
 :where(select) { max-width: 100%; }
 main pre { overflow-x: auto; }
 main img { max-width: 100%; height: auto; }
-/* A wrapped checkbox or radio label lines up with its text, not the box.
-   Review's .choice rows are flex and line up already. */
-main label:not(.choice):has(> input[type="checkbox"], > input[type="radio"]) { padding-left: 1.5rem; }
-main label:not(.choice) > :is(input[type="checkbox"], input[type="radio"]) { width: 1rem; margin: 0 0.5rem 0 -1.5rem; }
+/* A wrapped checkbox or radio label lines up with its text, not the box. The
+   box sits in the label's padding, outside the text: in the text, the space
+   after it would indent the first line, and a long unbroken name would wrap
+   there and start below the box. Review's .choice rows are flex and line up
+   already. */
+main label:not(.choice):has(> input[type="checkbox"], > input[type="radio"]) { position: relative; padding-left: 1.5rem; }
+main label:not(.choice) > :is(input[type="checkbox"], input[type="radio"]) { position: absolute; left: 0; top: 0.25rem; width: 1rem; height: 1rem; margin: 0; }
+/* An inline label gets a box of its own, so the top above is its first line's.
+   Zero specificity, so page stylesheets can still choose the display. */
+:where(main label:not(.choice):has(> input[type="checkbox"], > input[type="radio"])) { display: inline-block; }
 /* Narrow screens also wrap inside words wherever that lets a box shrink.
    Tables keep words whole and scroll instead, buttons keep their labels
    whole, and code wraps. */
