@@ -36,8 +36,8 @@ One request is one trace, with these spans:
   header on the request is honored, so the span joins the caller's trace.
 - **Service**: spans for the service-layer operations a request runs.
 - **Database**: one span per SQL statement and per transaction
-  (`db.transaction`), with `db.system`, operation and table. SQL text and
-  arguments are never recorded.
+  (`db.transaction`), following the OpenTelemetry database conventions. See
+  [Database spans](#database-spans).
 - **OIDC**: `oidc.discovery` and `oidc.jwks` spans for calls to the identity
   provider.
 - **Clients**: the CLI and the MCP server start a client span per outbound
@@ -46,6 +46,28 @@ One request is one trace, with these spans:
   triggers appear as one trace. The header is sent even when no exporter is
   configured: a span context already present in the call's context is
   forwarded by the W3C propagator, which is always installed.
+
+Spans started for a request are children of that request's span, including the
+in-process request behind an MCP tool call. Background work (the snapshot
+scheduler and the expiry sweeps) has no request, so its spans start their own
+traces.
+
+## Database spans
+
+A statement span is named `{db.operation.name} {db.collection.name}`, for
+example `SELECT problems`, or just the operation when the statement names no
+table.
+
+| Attribute | Value |
+| --- | --- |
+| `db.system.name` | `sqlite` or `postgresql`. |
+| `db.operation.name` | The statement's verb, such as `SELECT`. |
+| `db.collection.name` | The first table the statement names. |
+| `db.query.text` | The statement as sent to the driver, with its placeholders (`?` or `$1`) and whitespace collapsed. |
+| `server.address`, `server.port` | Postgres over TCP only. |
+
+Argument values are never recorded. A Postgres server error can quote a value,
+so spans record only its SQLSTATE.
 
 ## Log correlation
 

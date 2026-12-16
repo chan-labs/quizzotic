@@ -15,6 +15,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
+	"go.opentelemetry.io/otel/attribute"
+	semconv "go.opentelemetry.io/otel/semconv/v1.45.0"
 
 	"github.com/chan-labs/quizzotic/internal/platform"
 	"github.com/chan-labs/quizzotic/internal/store"
@@ -33,7 +35,7 @@ type execer interface {
 // SQLite backend) by rewriting them to $1, $2, ... before they reach pgx.
 type rebinder struct{ q platform.TracedExecer }
 
-// dbSystem is the db.system span attribute for this backend.
+// dbSystem is the db.system.name span attribute for this backend.
 const dbSystem = "postgresql"
 
 // inTx reports whether q is bound to an open transaction.
@@ -84,6 +86,8 @@ type Store struct {
 	db *sql.DB
 	q  execer // db, or the open transaction (always behind a rebinder)
 	tx *sql.Tx
+	// traced traces the pool's statements; transactions derive from it.
+	traced platform.TracedExecer
 }
 
 var _ store.Store = (*Store)(nil)
@@ -91,7 +95,7 @@ var _ store.Store = (*Store)(nil)
 // Open connects to the database named by a postgres:// or postgresql:// URL and verifies the
 // connection. It does not migrate.
 func Open(ctx context.Context, url string) (*Store, error) {
-	db, err := openDB(url, nil)
+	db, traced, err := openDB(url, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -100,13 +104,13 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		// The pgx error text can echo connection details; keep it generic.
 		return nil, fmt.Errorf("open postgres: ping failed: %w", sanitize(err))
 	}
-	return &Store{db: db, q: rebinder{platform.NewTracedExecer(db, dbSystem)}}, nil
+	return &Store{db: db, q: rebinder{traced}, traced: traced}, nil
 }
 
 // OpenSchema is Open with search_path pinned to schema, which must exist.
 // The conformance tests use it to give every case an empty namespace.
 func OpenSchema(ctx context.Context, url, schema string) (*Store, error) {
-	db, err := openDB(url, map[string]string{"search_path": schema})
+	db, traced, err := openDB(url, map[string]string{"search_path": schema})
 	if err != nil {
 		return nil, err
 	}
@@ -114,18 +118,30 @@ func OpenSchema(ctx context.Context, url, schema string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("open postgres: ping failed: %w", sanitize(err))
 	}
-	return &Store{db: db, q: rebinder{platform.NewTracedExecer(db, dbSystem)}}, nil
+	return &Store{db: db, q: rebinder{traced}, traced: traced}, nil
 }
 
-func openDB(url string, params map[string]string) (*sql.DB, error) {
+// openDB returns the pool for url and the executor that traces statements on
+// it, carrying the server's address and port.
+func openDB(url string, params map[string]string) (*sql.DB, platform.TracedExecer, error) {
 	cfg, err := pgxParse(url)
 	if err != nil {
-		return nil, err
+		return nil, platform.TracedExecer{}, err
 	}
 	for k, v := range params {
 		cfg.RuntimeParams[k] = v
 	}
-	return stdlib.OpenDB(*cfg), nil
+	db := stdlib.OpenDB(*cfg)
+	return db, platform.NewTracedExecer(db, dbSystem, serverAttrs(cfg.Host, cfg.Port)...), nil
+}
+
+// serverAttrs is server.address and server.port for a TCP server. A Unix
+// socket (a path as host) has neither.
+func serverAttrs(host string, port uint16) []attribute.KeyValue {
+	if host == "" || strings.HasPrefix(host, "/") {
+		return nil
+	}
+	return []attribute.KeyValue{semconv.ServerAddress(host), semconv.ServerPort(int(port))}
 }
 
 // sanitize drops everything but the SQLSTATE and message from a server error
@@ -159,8 +175,7 @@ func (s *Store) runTx(ctx context.Context, readOnly bool, fn func(tx store.Store
 	if s.tx != nil {
 		return fn(s)
 	}
-	base := platform.NewTracedExecer(s.db, dbSystem)
-	txCtx, span := base.TraceTx(ctx)
+	txCtx, span := s.traced.TraceTx(ctx)
 	tx, err := s.db.BeginTx(txCtx, &sql.TxOptions{ReadOnly: readOnly})
 	if err != nil {
 		platform.EndSpan(span, err)
@@ -173,7 +188,7 @@ func (s *Store) runTx(ctx context.Context, readOnly bool, fn func(tx store.Store
 			panic(p)
 		}
 	}()
-	if err := fn(&Store{db: s.db, q: rebinder{base.Tx(ctx, tx, span)}, tx: tx}); err != nil {
+	if err := fn(&Store{db: s.db, q: rebinder{s.traced.Tx(ctx, tx, span)}, tx: tx, traced: s.traced}); err != nil {
 		tx.Rollback()
 		platform.EndSpan(span, err)
 		return err

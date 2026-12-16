@@ -4,6 +4,8 @@ package platform
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"strings"
@@ -75,12 +77,28 @@ func StartSpan(ctx context.Context, name string, attrs ...attribute.KeyValue) (c
 		trace.WithSpanKind(trace.SpanKindClient), trace.WithAttributes(attrs...))
 }
 
-// RecordError marks span as failed when err is non-nil.
+// RecordError marks span as failed when err is non-nil. Database errors that
+// can quote argument values are reduced first (see redactDBError).
 func RecordError(span trace.Span, err error) {
 	if err != nil {
+		err = redactDBError(err)
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
 	}
+}
+
+// redactDBError replaces an error whose message can quote a query argument.
+// A Postgres server error (such as invalid input syntax) is reduced to its
+// SQLSTATE, and a pgx argument encoding error to a fixed message.
+func redactDBError(err error) error {
+	var pg interface{ SQLState() string } // *pgconn.PgError
+	if errors.As(err, &pg) {
+		return fmt.Errorf("database error (SQLSTATE %s)", pg.SQLState())
+	}
+	if strings.Contains(err.Error(), "failed to encode args[") {
+		return errors.New("database error: argument encoding failed")
+	}
+	return err
 }
 
 // Tracing is middleware creating a server span per request. A nil tp uses the
