@@ -4,9 +4,12 @@ package postgres
 
 import (
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -71,5 +74,47 @@ func TestWithTxTracesStatements(t *testing.T) {
 	}
 	if errSpans != 1 {
 		t.Errorf("%d transaction spans with error status, want 1 (the rollback)", errSpans)
+	}
+}
+
+func TestServerAttrs(t *testing.T) {
+	got := serverAttrs("db.example.com", 5433)
+	want := []attribute.KeyValue{attribute.String("server.address", "db.example.com"), attribute.Int("server.port", 5433)}
+	if !slices.Equal(got, want) {
+		t.Errorf("serverAttrs = %v, want %v", got, want)
+	}
+	if got := serverAttrs("/var/run/postgresql", 5432); got != nil {
+		t.Errorf("unix socket = %v, want none", got)
+	}
+}
+
+// A server error that quotes an argument is recorded as its SQLSTATE only.
+func TestQueryErrorOmitsArgumentValue(t *testing.T) {
+	s := newSchemaStore(t)
+	exp := tracetest.NewInMemoryExporter()
+	prev := otel.GetTracerProvider()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSyncer(exp)))
+	t.Cleanup(func() { otel.SetTracerProvider(prev) })
+
+	const sentinel = "sentinel-77aa"
+	_, err := s.q.ExecContext(t.Context(), `SELECT ?::uuid`, sentinel)
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	sp := exp.GetSpans()[0]
+	attrs := sp.Attributes
+	for _, ev := range sp.Events {
+		attrs = append(attrs, ev.Attributes...)
+	}
+	for _, a := range attrs {
+		if strings.Contains(a.Value.String(), sentinel) {
+			t.Errorf("%s carries the argument value", a.Key)
+		}
+		if a.Key == "db.query.text" && a.Value.AsString() != "SELECT $1::uuid" {
+			t.Errorf("db.query.text = %q", a.Value.AsString())
+		}
+	}
+	if sp.Status.Code != codes.Error || strings.Contains(sp.Status.Description, sentinel) {
+		t.Errorf("status = %+v", sp.Status)
 	}
 }

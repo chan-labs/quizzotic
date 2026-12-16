@@ -4,8 +4,11 @@ package server_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -27,8 +30,27 @@ func newTraceEnv(t *testing.T) *traceEnv {
 	otel.SetTracerProvider(tp)
 	t.Cleanup(func() { otel.SetTracerProvider(prev) })
 	e := newRunEnv(t)
-	exp.Reset() // drop startup spans (migrations, discovery)
+	// The snapshotter's first pass runs in the background and ends with
+	// PRAGMA optimize; wait for it so none of its spans land in a test.
+	for deadline := time.Now().Add(10 * time.Second); !hasQuery(exp.GetSpans(), "PRAGMA optimize"); {
+		if time.Now().After(deadline) {
+			t.Fatal("startup snapshot pass did not finish")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	exp.Reset() // drop startup spans
 	return &traceEnv{probEnv: e, exp: exp}
+}
+
+func hasQuery(spans tracetest.SpanStubs, q string) bool {
+	for _, s := range spans {
+		for _, a := range s.Attributes {
+			if a.Key == "db.query.text" && a.Value.AsString() == q {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // requestTrace is one request's spans, indexed by span ID.
@@ -87,11 +109,8 @@ func isDB(t *testing.T, s tracetest.SpanStub) bool {
 	t.Helper()
 	db := false
 	for _, a := range s.Attributes {
-		if a.Key == "db.system" && a.Value.AsString() == "sqlite" {
+		if a.Key == "db.system.name" && a.Value.AsString() == "sqlite" {
 			db = true
-		}
-		if a.Key == "db.statement" || a.Key == "db.query.text" {
-			t.Errorf("span %q records SQL text", s.Name)
 		}
 	}
 	return db
@@ -136,7 +155,7 @@ func (rt requestTrace) requireChain(t *testing.T, service string) {
 		t.Errorf("%s ancestors %v do not end at the server span", service, got)
 	}
 	if dbSpans == 0 {
-		t.Fatal("no repo (db.system=sqlite) spans in the request's trace")
+		t.Fatal("no repo (db.system.name=sqlite) spans in the request's trace")
 	}
 }
 
@@ -203,4 +222,86 @@ func TestRepoCallsTracedUnderRequest(t *testing.T) {
 		}
 		e.traceOf(t, "/api/v1"+c.path).requireChain(t, c.span)
 	}
+}
+
+// requireOneTrace asserts every recorded span belongs to one trace and has a
+// recorded parent, except the single root.
+func requireOneTrace(t *testing.T, spans tracetest.SpanStubs) {
+	t.Helper()
+	ids := map[trace.SpanID]bool{}
+	for _, s := range spans {
+		ids[s.SpanContext.SpanID()] = true
+	}
+	var roots []string
+	for _, s := range spans {
+		if s.SpanContext.TraceID() != spans[0].SpanContext.TraceID() {
+			t.Errorf("span %q is in another trace", s.Name)
+		}
+		switch {
+		case !s.Parent.IsValid():
+			roots = append(roots, s.Name)
+		case !ids[s.Parent.SpanID()]:
+			t.Errorf("span %q has a parent that was not recorded", s.Name)
+		}
+	}
+	if len(roots) != 1 {
+		t.Errorf("root spans = %v, want exactly one", roots)
+	}
+}
+
+// TestEverySpanLinkedToRequest drives requests through the real server and
+// checks that no span leaves the request's trace, and that query text is
+// recorded without argument values.
+func TestEverySpanLinkedToRequest(t *testing.T) {
+	e := newTraceEnv(t)
+	const sentinel = "sentinel-4b7d1e"
+
+	check := func(t *testing.T) {
+		t.Helper()
+		spans := e.exp.GetSpans()
+		requireOneTrace(t, spans)
+		text := false
+		for _, s := range spans {
+			attrs := s.Attributes
+			for _, ev := range s.Events {
+				attrs = append(attrs, ev.Attributes...)
+			}
+			for _, a := range attrs {
+				// The request's own URL is not a query argument.
+				if a.Key != "url.path" && strings.Contains(a.Value.String(), sentinel) {
+					t.Errorf("span %q attribute %s carries an argument value", s.Name, a.Key)
+				}
+				if a.Key == "db.query.text" && strings.Contains(a.Value.AsString(), "?") {
+					text = true
+				}
+			}
+		}
+		if !text {
+			t.Error("no db.query.text with placeholders")
+		}
+	}
+
+	if r := e.req(t, "POST", "/problems", e.human, openBody(sentinel), nil); r.code != http.StatusCreated {
+		t.Fatalf("create = %d (%s)", r.code, r.body)
+	}
+	check(t)
+
+	// An MCP tool call re-enters the server through an in-process request.
+	cs := mcpHTTPSession(t, e.probEnv, e.agent)
+	e.exp.Reset()
+	res, err := cs.CallTool(t.Context(), &sdk.CallToolParams{Name: "problems_list", Arguments: map[string]any{"q": sentinel}})
+	if err != nil || res.IsError {
+		t.Fatalf("problems_list: %v %+v", err, res)
+	}
+	// The HTTP client may return before the /mcp server span has ended.
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		ended := false
+		for _, s := range e.exp.GetSpans() {
+			ended = ended || !s.Parent.IsValid()
+		}
+		if ended || time.Now().After(deadline) {
+			break
+		}
+	}
+	check(t)
 }

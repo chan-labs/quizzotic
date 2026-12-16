@@ -8,12 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Traces no longer record a Postgres error message, which can quote a query argument; spans carry the SQLSTATE instead. A `db.transaction` span is no longer marked failed for an expected client error such as not found.
 - Web UI: on narrow screens, wide tables now scroll inside their own keyboard-focusable box, and the fill-in-the-blanks editor and the tag operation forms fit the screen, and long names, URLs and other unbroken text wrap, so no page scrolls sideways at 360px.
 - On Postgres, a settings save that overlaps another can no longer skip the card recompute and leave cards scheduled at a retention other than the stored one: the save now locks the user's row before comparing old and new values.
 - Changing desired retention twice at nearly the same moment can no longer leave cards scheduled at the older value: the recompute now reads the stored setting in its own transaction.
 
 ### Changed
 
+- Database spans follow the current OpenTelemetry conventions: `db.system` and `db.operation` are now `db.system.name` and `db.operation.name`, Postgres spans carry `server.address` and `server.port`, and statement spans record the parameterised SQL in `db.query.text` (placeholders only, never argument values). Update any dashboards or queries that use the old attribute names.
 - Read paths (metrics queries, user lookup, bearer provisioning when nothing changed, session, tag and quiz reads) now use read-only transactions (`store.Store.WithReadTx`; `BEGIN READ ONLY` on Postgres, a deferred `BEGIN` with `query_only` on SQLite), so SQLite reads no longer queue behind writers or each other for the write lock.
 - Web static assets (`/static/*`) are now served with a strong `ETag` (`If-None-Match` answers 304), `Cache-Control: public, max-age=3600`, and a gzip body precompressed at startup when the client accepts it (`Vary: Accept-Encoding`).
 - Bearer-authenticated requests no longer write on every call: an identity's `last_seen_at` advances at most once a minute (like web sessions), while display name and email changes in the token still apply immediately.

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"go.opentelemetry.io/otel/attribute"
+	semconv "go.opentelemetry.io/otel/semconv/v1.45.0"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -21,13 +22,19 @@ type SQLExecer interface {
 }
 
 // TracedExecer wraps a SQLExecer so every statement becomes a client span
-// (db.system, db.operation, db.collection.name; never the SQL text or its
-// arguments). It is the single place both store backends get repo-call
-// tracing from. With no tracer provider installed the spans are no-ops.
+// following the OpenTelemetry database conventions: db.system.name,
+// db.operation.name, db.collection.name and db.query.text. The query text is
+// the statement as sent to the driver, with its placeholders; argument values
+// are never recorded. That relies on repository SQL binding every value as a
+// placeholder and never building it into the statement. It is the single
+// place both store backends get repo-call tracing from. With no tracer
+// provider installed the spans are no-ops.
 type TracedExecer struct {
 	q      SQLExecer
 	system string
-	tx     bool
+	// attrs are the attributes common to every span of this database.
+	attrs []attribute.KeyValue
+	tx    bool
 	// txSpan is the db.transaction span when q is a transaction. Statements
 	// issued with the ctx that started the transaction (the usual service
 	// pattern) are parented to it so a transaction's statements nest under it.
@@ -36,10 +43,12 @@ type TracedExecer struct {
 }
 
 // NewTracedExecer wraps q for the database system named system ("sqlite" or
-// "postgresql"). A *sql.Tx is detected and reported by InTx.
-func NewTracedExecer(q SQLExecer, system string) TracedExecer {
+// "postgresql"). extra attributes, such as server.address, go on every span.
+// A *sql.Tx is detected and reported by InTx.
+func NewTracedExecer(q SQLExecer, system string, extra ...attribute.KeyValue) TracedExecer {
 	_, tx := q.(*sql.Tx)
-	return TracedExecer{q: q, system: system, tx: tx}
+	attrs := append([]attribute.KeyValue{semconv.DBSystemNameKey.String(system)}, extra...)
+	return TracedExecer{q: q, system: system, attrs: attrs, tx: tx}
 }
 
 // InTx reports whether the wrapped executor is an open transaction.
@@ -48,19 +57,20 @@ func (t TracedExecer) InTx() bool { return t.tx }
 // Tx returns an executor for tx whose statements nest under txSpan when they
 // carry the ctx (parent) that the transaction was started with.
 func (t TracedExecer) Tx(parent context.Context, tx *sql.Tx, txSpan trace.Span) TracedExecer {
-	return TracedExecer{q: tx, system: t.system, tx: true, txSpan: txSpan,
+	return TracedExecer{q: tx, system: t.system, attrs: t.attrs, tx: true, txSpan: txSpan,
 		txParent: trace.SpanContextFromContext(parent)}
 }
 
 // TraceTx starts the db.transaction span covering one WithTx call. End it
 // with EndSpan once the transaction has committed or rolled back.
 func (t TracedExecer) TraceTx(ctx context.Context) (context.Context, trace.Span) {
-	return StartSpan(ctx, "db.transaction", attribute.String("db.system", t.system))
+	return StartSpan(ctx, "db.transaction", t.attrs...)
 }
 
-// EndSpan records err (when non-nil) on span and ends it.
+// EndSpan records err (when non-nil) on span and ends it. Expected outcomes
+// (no rows, a client error below 500) do not mark the span failed.
 func EndSpan(span trace.Span, err error) {
-	RecordError(span, dbErr(err))
+	RecordError(span, unexpected(dbErr(err)))
 	span.End()
 }
 
@@ -75,16 +85,20 @@ func (t TracedExecer) start(ctx context.Context, query string) (context.Context,
 	if t.txSpan != nil && t.txParent.IsValid() && trace.SpanContextFromContext(ctx).Equal(t.txParent) {
 		ctx = trace.ContextWithSpan(ctx, t.txSpan)
 	}
-	ctx, span := StartSpan(ctx, "db", attribute.String("db.system", t.system))
+	// Named after the system until the statement is summarised below.
+	ctx, span := StartSpan(ctx, t.system, t.attrs...)
 	if span.IsRecording() {
 		op, table := sqlSummary(query)
-		name := op
-		attrs := []attribute.KeyValue{attribute.String("db.operation", op)}
-		if table != "" {
-			name += " " + table
-			attrs = append(attrs, attribute.String("db.collection.name", table))
+		attrs := []attribute.KeyValue{semconv.DBQueryText(strings.Join(strings.Fields(query), " "))}
+		if op != "" {
+			name := op
+			attrs = append(attrs, semconv.DBOperationName(op))
+			if table != "" {
+				name += " " + table
+				attrs = append(attrs, semconv.DBCollectionName(table))
+			}
+			span.SetName(name)
 		}
-		span.SetName(name)
 		span.SetAttributes(attrs...)
 	}
 	return ctx, span
@@ -122,10 +136,9 @@ var (
 )
 
 // sqlSummary returns the statement's leading verb (upper case) and the first
-// table it names. Both come from the fixed repository SQL, so they are low
-// cardinality; literals and arguments never reach a span.
+// table it names; op is empty when there is no verb. Both come from the fixed
+// repository SQL, so they are low cardinality.
 func sqlSummary(q string) (op, table string) {
-	op = "SQL"
 	if m := opRe.FindStringSubmatch(q); m != nil {
 		op = strings.ToUpper(m[1])
 	}
