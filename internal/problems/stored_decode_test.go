@@ -26,3 +26,11 @@ func TestPromptPayloadErrorOmitsStoredData(t *testing.T) {
 		}
 	}
 }
+
+func TestPromptPayloadUnknownTypeOmitsStoredType(t *testing.T) {
+	const sentinel = "type-sentinel-b3e8"
+	_, err := (&Service{}).promptPayload(Version{Type: sentinel, Payload: []byte(`{}`)})
+	if err == nil || strings.Contains(err.Error(), sentinel) {
+		t.Errorf("err = %v, want an error without the stored type", err)
+	}
+}

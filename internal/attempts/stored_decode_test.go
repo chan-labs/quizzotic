@@ -3,9 +3,11 @@
 package attempts
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
+	"github.com/chan-labs/quizzotic/internal/grading"
 	"github.com/chan-labs/quizzotic/internal/problems"
 )
 
@@ -29,5 +31,13 @@ func TestGradeStoredPayloadErrorOmitsData(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestGradeUnknownTypeOmitsStoredType(t *testing.T) {
+	const sentinel = "type-sentinel-4d90"
+	_, err := gradeResponse(problems.AnswerSubject{Type: sentinel, Payload: []byte(`{}`)}, []byte(`{}`))
+	if !errors.Is(err, grading.ErrUnknownProblemType) || strings.Contains(err.Error(), sentinel) {
+		t.Errorf("err = %v, want ErrUnknownProblemType without the stored type", err)
 	}
 }

@@ -336,7 +336,7 @@ func (s *Service) promptPayload(v Version) (json.RawMessage, error) {
 	case TypeOpen:
 		return json.RawMessage(`{}`), nil
 	}
-	return nil, fmt.Errorf("problems: stored problem has unknown type %q", v.Type)
+	return nil, errors.New("problems: stored problem has an unknown type")
 }
 
 // List returns one page of the owner's problems, oldest first.

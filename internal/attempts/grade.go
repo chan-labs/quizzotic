@@ -56,7 +56,7 @@ func gradeResponse(subj problems.AnswerSubject, raw json.RawMessage) (graded, er
 		}
 		return graded{response: mustJSON(r)}, nil
 	}
-	return graded{}, fmt.Errorf("%w: %q", grading.ErrUnknownProblemType, subj.Type)
+	return graded{}, fmt.Errorf("%w: stored problem type", grading.ErrUnknownProblemType)
 }
 
 func gradeMCQ(subj problems.AnswerSubject, raw json.RawMessage) (graded, error) {
