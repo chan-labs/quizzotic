@@ -11,6 +11,7 @@ import (
 
 	"github.com/chan-labs/quizzotic/internal/auth"
 	"github.com/chan-labs/quizzotic/internal/domain"
+	"github.com/chan-labs/quizzotic/internal/platform"
 )
 
 // Users implements store.Store.
@@ -74,7 +75,7 @@ func (r userRepo) Get(ctx context.Context, userID domain.ID) (auth.User, error) 
 		sc.DesiredRetention = &ret.Float64
 	}
 	if steps.Valid {
-		if err := json.Unmarshal([]byte(steps.String), &sc.LearningSteps); err != nil {
+		if err := platform.DecodeStored([]byte(steps.String), "sqlite: user learning steps", &sc.LearningSteps); err != nil {
 			return auth.User{}, err
 		}
 	}

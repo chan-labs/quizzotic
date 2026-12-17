@@ -33,7 +33,7 @@ func (r idempotencyRepo) Get(ctx context.Context, userID domain.ID, key string, 
 	if err != nil {
 		return platform.IdempotencyRecord{}, err
 	}
-	if err := json.Unmarshal([]byte(headers), &rec.Header); err != nil {
+	if err := platform.DecodeStored([]byte(headers), "sqlite: idempotency headers", &rec.Header); err != nil {
 		return platform.IdempotencyRecord{}, err
 	}
 	rec.CreatedAt, rec.ExpiresAt = FromMillis(created), FromMillis(exp)

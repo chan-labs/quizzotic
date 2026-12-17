@@ -119,7 +119,7 @@ func createdTagIDs(op Operation) ([]domain.ID, error) {
 		Created []domain.ID       `json:"created"`
 		Targets []json.RawMessage `json:"targets"`
 	}
-	if err := json.Unmarshal(op.Payload, &p); err != nil {
+	if err := platform.DecodeStored(op.Payload, "tags: stored split payload", &p); err != nil {
 		return nil, err
 	}
 	out := slices.Clone(p.Created)

@@ -61,8 +61,8 @@ func gradeResponse(subj problems.AnswerSubject, raw json.RawMessage) (graded, er
 
 func gradeMCQ(subj problems.AnswerSubject, raw json.RawMessage) (graded, error) {
 	var p problems.MCQPayload
-	if err := json.Unmarshal(subj.Payload, &p); err != nil {
-		return graded{}, fmt.Errorf("attempts: stored mcq payload: %w", err)
+	if err := platform.DecodeStored(subj.Payload, "attempts: stored mcq payload", &p); err != nil {
+		return graded{}, err
 	}
 	var r MCQResponse
 	if err := decodeResponse(raw, &r); err != nil {
@@ -89,8 +89,8 @@ func gradeMCQ(subj problems.AnswerSubject, raw json.RawMessage) (graded, error) 
 
 func gradeCloze(subj problems.AnswerSubject, raw json.RawMessage) (graded, error) {
 	var p problems.ClozePayload
-	if err := json.Unmarshal(subj.Payload, &p); err != nil {
-		return graded{}, fmt.Errorf("attempts: stored cloze payload: %w", err)
+	if err := platform.DecodeStored(subj.Payload, "attempts: stored cloze payload", &p); err != nil {
+		return graded{}, err
 	}
 	var r ClozeResponse
 	if err := decodeResponse(raw, &r); err != nil {
