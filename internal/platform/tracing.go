@@ -87,9 +87,11 @@ func RecordError(span trace.Span, err error) {
 	}
 }
 
-// redactDBError replaces an error whose message can quote a query argument.
-// A Postgres server error (such as invalid input syntax) is reduced to its
-// SQLSTATE, and a pgx argument encoding error to a fixed message.
+// redactDBError replaces an error whose message can quote a query argument or
+// a stored row value. A Postgres server error (such as invalid input syntax)
+// is reduced to its SQLSTATE, a pgx argument encoding error to a fixed
+// message, and a database/sql scan or convert error (which quotes the value
+// it failed to convert) to another fixed message.
 func redactDBError(err error) error {
 	var pg interface{ SQLState() string } // *pgconn.PgError
 	if errors.As(err, &pg) {
@@ -98,7 +100,26 @@ func redactDBError(err error) error {
 	if strings.Contains(err.Error(), "failed to encode args[") {
 		return errors.New("database error: argument encoding failed")
 	}
+	if isScanError(err.Error()) {
+		return errors.New("database error: scanning a row value failed")
+	}
 	return err
+}
+
+// isScanError reports whether msg is a database/sql scan or conversion
+// failure, whose text can contain the stored value.
+func isScanError(msg string) bool {
+	for _, marker := range []string{
+		"sql: Scan error on column",
+		"converting driver.Value type",
+		"unsupported Scan, storing driver.Value",
+		"sql/driver: couldn't convert",
+	} {
+		if strings.Contains(msg, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 // Tracing is middleware creating a server span per request. A nil tp uses the

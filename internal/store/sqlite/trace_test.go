@@ -70,3 +70,36 @@ func TestWithTxTracesStatements(t *testing.T) {
 		t.Errorf("%d transaction spans with error status, want 1 (the rollback)", errSpans)
 	}
 }
+
+// A transaction that ends in an expected client error (not found) is not a
+// failed span; one that ends in a real failure is.
+func TestWithTxSpanStatusForClientErrors(t *testing.T) {
+	s := open(t)
+	exp := tracetest.NewInMemoryExporter()
+	prev := otel.GetTracerProvider()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSyncer(exp)))
+	t.Cleanup(func() { otel.SetTracerProvider(prev) })
+
+	for _, c := range []struct {
+		name string
+		err  error
+		want codes.Code
+	}{
+		{"not found", platform.NotFound("problem"), codes.Unset},
+		{"real failure", errors.New("disk I/O error"), codes.Error},
+	} {
+		exp.Reset()
+		if err := s.WithTx(t.Context(), func(store.Store) error { return c.err }); !errors.Is(err, c.err) {
+			t.Fatalf("%s: WithTx = %v", c.name, err)
+		}
+		var got []codes.Code
+		for _, sp := range exp.GetSpans() {
+			if sp.Name == "db.transaction" {
+				got = append(got, sp.Status.Code)
+			}
+		}
+		if len(got) != 1 || got[0] != c.want {
+			t.Errorf("%s: db.transaction statuses = %v, want [%v]", c.name, got, c.want)
+		}
+	}
+}
