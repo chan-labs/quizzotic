@@ -5,11 +5,14 @@ package platform
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -275,6 +278,53 @@ func TestTransactionSpanStatus(t *testing.T) {
 		}
 		if got[0].Status.Code != c.want {
 			t.Errorf("%s: db.transaction status = %v, want %v", c.name, got[0].Status.Code, c.want)
+		}
+	}
+}
+
+// Driver conversion and value-parse errors quote the value they failed on;
+// RecordError must reduce each to fixed text.
+func TestRecordErrorRedactsConversionErrors(t *testing.T) {
+	const sentinel = "4242424242"
+	_, int32Err := driver.Int32.ConvertValue(int64(4242424242))
+	_, int32StrErr := driver.Int32.ConvertValue("conv-" + sentinel)
+	_, int32TypeErr := driver.Int32.ConvertValue(struct{ S string }{sentinel})
+	_, numErr := strconv.ParseInt("num-"+sentinel, 10, 64)
+	_, timeErr := time.Parse(time.RFC3339, "time-"+sentinel)
+	cases := map[string]error{
+		"int32 overflow":     int32Err,
+		"int32 string":       int32StrErr,
+		"int32 unsupported":  int32TypeErr,
+		"argument":           fmt.Errorf("sql: converting argument $1 type: unsupported type of value %s", sentinel),
+		"pgx stdlib field":   fmt.Errorf("convert field 2 failed: value %s", sentinel),
+		"pgx scan dest":      fmt.Errorf("can't scan into dest[0]: %s", sentinel),
+		"wrapped strconv":    fmt.Errorf("load: %w", numErr),
+		"wrapped time parse": fmt.Errorf("load: %w", timeErr),
+	}
+	for name, err := range cases {
+		if err == nil || !strings.Contains(err.Error(), sentinel) {
+			t.Errorf("%s: setup: %v does not quote the value", name, err)
+			continue
+		}
+		exp := tracetest.NewInMemoryExporter()
+		tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exp))
+		_, span := tp.Tracer("t").Start(t.Context(), "op")
+		RecordError(span, fmt.Errorf("svc: %w", err))
+		span.End()
+		spans := exp.GetSpans()
+		if len(spans) != 1 || spans[0].Status.Code != codes.Error {
+			t.Errorf("%s: spans = %v, want one failed span", name, spans)
+			continue
+		}
+		if got := spans[0].Status.Description; strings.Contains(got, sentinel) || !strings.HasPrefix(got, "database error") {
+			t.Errorf("%s: status %q not redacted", name, got)
+		}
+		for _, ev := range spans[0].Events {
+			for _, a := range ev.Attributes {
+				if strings.Contains(a.Value.String(), sentinel) {
+					t.Errorf("%s: event attribute %s carries the value", name, a.Key)
+				}
+			}
 		}
 	}
 }

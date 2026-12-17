@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
+	"time"
 
 	"go.opentelemetry.io/contrib/exporters/autoexport"
 	"go.opentelemetry.io/otel"
@@ -90,8 +92,11 @@ func RecordError(span trace.Span, err error) {
 // redactDBError replaces an error whose message can quote a query argument or
 // a stored row value. A Postgres server error (such as invalid input syntax)
 // is reduced to its SQLSTATE, a pgx argument encoding error to a fixed
-// message, and a database/sql scan or convert error (which quotes the value
-// it failed to convert) to another fixed message.
+// message, and a database/sql or database/sql/driver scan or convert error
+// (which quotes the value it failed to convert) to another fixed message. A
+// number or time parse error from a driver decoding a stored value also
+// quotes it, so those are matched by type. (JSON decode errors on stored
+// columns are wrapped at the read site; see DecodeStored.)
 func redactDBError(err error) error {
 	var pg interface{ SQLState() string } // *pgconn.PgError
 	if errors.As(err, &pg) {
@@ -99,6 +104,9 @@ func redactDBError(err error) error {
 	}
 	if strings.Contains(err.Error(), "failed to encode args[") {
 		return errors.New("database error: argument encoding failed")
+	}
+	if isValueParseError(err) {
+		return errors.New("database error: decoding a value failed")
 	}
 	if isScanError(err.Error()) {
 		return errors.New("database error: scanning a row value failed")
@@ -114,12 +122,29 @@ func isScanError(msg string) bool {
 		"converting driver.Value type",
 		"unsupported Scan, storing driver.Value",
 		"sql/driver: couldn't convert",
+		// driver.Int32 and the default converter echo the offending value.
+		"overflows int32",
+		"can't be converted to int32",
+		"converting to int32",
+		// database/sql wraps an argument conversion failure this way.
+		"sql: converting argument",
+		// pgx stdlib and pgtype scan failures name the column and the cause.
+		"convert field",
+		"can't scan into dest",
 	} {
 		if strings.Contains(msg, marker) {
 			return true
 		}
 	}
 	return false
+}
+
+// isValueParseError reports whether err wraps a parse error that quotes the
+// text it failed to parse: strconv (numbers) or time.
+func isValueParseError(err error) bool {
+	var num *strconv.NumError
+	var tm *time.ParseError
+	return errors.As(err, &num) || errors.As(err, &tm)
 }
 
 // Tracing is middleware creating a server span per request. A nil tp uses the

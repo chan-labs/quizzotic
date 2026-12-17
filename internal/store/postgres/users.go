@@ -11,6 +11,7 @@ import (
 
 	"github.com/chan-labs/quizzotic/internal/auth"
 	"github.com/chan-labs/quizzotic/internal/domain"
+	"github.com/chan-labs/quizzotic/internal/platform"
 )
 
 // Users implements store.Store.
@@ -74,7 +75,7 @@ func (r userRepo) Get(ctx context.Context, userID domain.ID) (auth.User, error) 
 		sc.DesiredRetention = &ret.Float64
 	}
 	if steps != nil {
-		if err := json.Unmarshal(steps, &sc.LearningSteps); err != nil {
+		if err := platform.DecodeStored(steps, "postgres: user learning steps", &sc.LearningSteps); err != nil {
 			return auth.User{}, err
 		}
 	}

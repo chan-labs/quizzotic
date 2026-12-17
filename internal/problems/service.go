@@ -315,8 +315,8 @@ func (s *Service) promptPayload(v Version) (json.RawMessage, error) {
 	switch v.Type {
 	case TypeMCQ:
 		var p MCQPayload
-		if err := json.Unmarshal(v.Payload, &p); err != nil {
-			return nil, fmt.Errorf("problems: stored mcq payload: %w", err)
+		if err := platform.DecodeStored(v.Payload, "problems: stored mcq payload", &p); err != nil {
+			return nil, err
 		}
 		out := mcqPromptPayload{Choices: append([]Choice{}, p.Choices...), Multiple: p.Multiple, Shuffle: p.Shuffle}
 		if p.Shuffle {
@@ -325,8 +325,8 @@ func (s *Service) promptPayload(v Version) (json.RawMessage, error) {
 		return json.Marshal(out)
 	case TypeCloze:
 		var p ClozePayload
-		if err := json.Unmarshal(v.Payload, &p); err != nil {
-			return nil, fmt.Errorf("problems: stored cloze payload: %w", err)
+		if err := platform.DecodeStored(v.Payload, "problems: stored cloze payload", &p); err != nil {
+			return nil, err
 		}
 		out := clozePromptPayload{Blanks: make([]clozePromptBlank, 0, len(p.Blanks))}
 		for _, b := range p.Blanks {
@@ -336,7 +336,7 @@ func (s *Service) promptPayload(v Version) (json.RawMessage, error) {
 	case TypeOpen:
 		return json.RawMessage(`{}`), nil
 	}
-	return nil, fmt.Errorf("problems: stored problem has unknown type %q", v.Type)
+	return nil, errors.New("problems: stored problem has an unknown type")
 }
 
 // List returns one page of the owner's problems, oldest first.

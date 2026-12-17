@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/chan-labs/quizzotic/internal/domain"
+	"github.com/chan-labs/quizzotic/internal/platform"
 	"github.com/chan-labs/quizzotic/internal/tags"
 )
 
@@ -58,7 +59,7 @@ func decodeResult(raw []byte) (*tags.Effect, error) {
 		return nil, nil //nolint:nilnil // a nil effect or snapshot is stored as SQL NULL and read back as nil
 	}
 	var e tags.Effect
-	if err := json.Unmarshal(raw, &e); err != nil {
+	if err := platform.DecodeStored(raw, "sqlite: tag operation result", &e); err != nil {
 		return nil, err
 	}
 	return &e, nil
@@ -146,7 +147,7 @@ func scanTagOp(r scanner) (tags.Operation, error) {
 	}
 	if snap.Valid {
 		var s tags.Snapshot
-		if err := json.Unmarshal([]byte(snap.String), &s); err != nil {
+		if err := platform.DecodeStored([]byte(snap.String), "sqlite: tag operation snapshot", &s); err != nil {
 			return op, err
 		}
 		op.Snapshot = &s
