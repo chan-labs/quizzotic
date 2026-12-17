@@ -155,7 +155,9 @@ func (p paramsSource) Params(ctx context.Context, userID domain.ID) (fsrs.Params
 		for i, s := range u.Scheduling.LearningSteps {
 			d, err := time.ParseDuration(s)
 			if err != nil {
-				return fsrs.Params{}, fmt.Errorf("store: learning step %q: %w", s, err)
+				// Neither the stored value nor the parse error (which quotes
+				// it) may appear: this error reaches trace spans.
+				return fsrs.Params{}, fmt.Errorf("store: learning step %d is not a valid duration", i)
 			}
 			steps[i] = d
 		}
