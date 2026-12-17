@@ -1,0 +1,104 @@
+name: Auto release
+
+# Every PR merged to main cuts a release, unless labelled `no-release`. The level
+# comes from the PR label (major / minor / patch; default minor, bots default to
+# patch); see docs/releasing.md. The decision logic is tools/nextversion.
+#
+# A tag pushed with GITHUB_TOKEN does not start other workflows, so this workflow
+# creates the tag and then calls release.yml directly to publish it.
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+# One release at a time, never cancelled mid-run. GitHub keeps only the newest
+# *waiting* run, so a run can be dropped while another is publishing; the version
+# job therefore looks at every commit since the latest tag, not just its own.
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: decide version and tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the tag ref
+      pull-requests: read # PR labels and authors
+    outputs:
+      tag: ${{ steps.next.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          cache: false
+          install_args: go
+      - name: Decide and tag
+        id: next
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          go build -o "$RUNNER_TEMP/nextversion" ./tools/nextversion
+
+          latest=$(git tag --list 'v*' | "$RUNNER_TEMP/nextversion" latest)
+          echo "Latest release tag: $latest"
+
+          # Every commit on main since that tag (usually one). Squash commits from
+          # the merge queue each belong to one PR.
+          commits=$(gh api --paginate "repos/$REPO/compare/$latest...$SHA" --jq '.commits[].sha')
+          if [ -z "$commits" ]; then
+            echo "Nothing to release: $SHA is already in $latest."
+            exit 0
+          fi
+
+          # A failed lookup must fail the run (a missed label could hide a major
+          # bump); only a successful empty answer means "no PR for this commit".
+          : > "$RUNNER_TEMP/prs.ndjson"
+          for c in $commits; do
+            found=$(gh api "repos/$REPO/commits/$c/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main") | {number, labels: [.labels[].name], author: .user.login, author_type: .user.type}]') || {
+              echo "::error::could not look up the pull request for commit $c"
+              exit 1
+            }
+            if [ "$found" = "[]" ]; then
+              echo "No merged pull request for commit $c; ignoring it."
+            fi
+            echo "$found" >> "$RUNNER_TEMP/prs.ndjson"
+          done
+          prs=$(jq -s 'add // [] | unique_by(.number)' "$RUNNER_TEMP/prs.ndjson")
+          echo "Merged PRs since $latest (number, labels, author):"
+          echo "$prs" | jq -c '.[]'
+
+          result=$(echo "$prs" | "$RUNNER_TEMP/nextversion" next -latest "$latest")
+          echo "$result"
+          release=$(echo "$result" | sed -n 's/^release=//p')
+          if [ "$release" != "true" ]; then
+            echo "No release: $(echo "$result" | sed -n 's/^reason=//p')"
+            exit 0
+          fi
+
+          version=$(echo "$result" | sed -n 's/^version=//p')
+          # Fails (422) if the tag already exists, so two runs can never tag the same version.
+          gh api "repos/$REPO/git/refs" -f ref="refs/tags/$version" -f sha="$SHA" --silent
+          echo "Created tag $version at $SHA"
+          echo "tag=$version" >> "$GITHUB_OUTPUT"
+
+  release:
+    name: publish
+    needs: version
+    if: needs.version.outputs.tag != ''
+    # Publish rights only here; the called workflow's job needs the same.
+    permissions:
+      contents: write
+      packages: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.version.outputs.tag }}

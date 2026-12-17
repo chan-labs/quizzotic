@@ -1,10 +1,10 @@
 # Changelog
 
-All notable changes to this project are documented in this file.
+**This file is frozen.** Every PR merged to `main` now cuts a release automatically, and the notes of each release (built from PR titles) are on [GitHub Releases](https://github.com/chan-labs/quizzotic/releases). Do not add entries here. See [docs/releasing.md](docs/releasing.md).
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The entries below are the changes that were queued before the switch. They ship in the first automated release, with `v0.5.0` as its base. Older releases keep the Keep a Changelog format below, and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## Shipped in the first automated release
 
 ### Fixed
 

@@ -12,7 +12,7 @@ Include the affected version or commit, reproduction steps, and the impact you s
 ## What to expect
 
 - Acknowledgement within a few days.
-- A fix or mitigation plan, and credit in the advisory and CHANGELOG if you want it.
+- A fix or mitigation plan, and credit in the advisory and the release notes if you want it.
 - Coordinated disclosure: please give us reasonable time to release a fix before publishing details.
 
 ## Supported versions

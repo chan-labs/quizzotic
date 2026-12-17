@@ -10,7 +10,7 @@ Thanks for helping. Please read the [Code of Conduct](CODE_OF_CONDUCT.md). The d
 4. **Data rules.** Attempts are append-only. Every repo method takes the owner user ID. Register new endpoints with the owner-scoping test helper.
 5. **Tests.** New repo behavior gets conformance cases in `internal/store/storetest`. Run `mise run test ::: lint` before opening a PR; if you touch repo/store code, `migrations/` or `internal/store/**`, also run `mise run test-postgres`.
 6. **SPDX headers.** New Go files start with `// SPDX-License-Identifier: Apache-2.0`.
-7. **One change, one PR**, with a clear description. Add notable changes to [CHANGELOG.md](CHANGELOG.md) under "Unreleased".
+7. **One change, one PR**, with a clear description. Every PR merged to `main` cuts a release, so write the PR title as the release note (it is the line users read) and label the PR for its level (`major`, `minor` or `patch`; default `minor`) or `no-release` for docs, CI and tooling-only changes. See [docs/releasing.md](docs/releasing.md). `CHANGELOG.md` is frozen; do not edit it.
 
 ## Development
 

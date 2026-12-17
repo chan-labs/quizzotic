@@ -43,13 +43,25 @@ checksum:
   name_template: checksums.txt
   algorithm: sha256
 
+# Release notes: one line per merged PR, taken from the squash commit title
+# ("<PR title> (#N)"). Dependency bumps are grouped apart from the rest.
+# A PR labelled no-release makes no release of its own, but its title still
+# lands in the next release's notes (GoReleaser cannot see PR labels).
 changelog:
+  use: github
   sort: asc
+  format: "{{ .Message }}"
   filters:
     exclude:
       - "^docs:"
       - "^test:"
       - "^chore:"
+  groups:
+    - title: Dependency updates
+      regexp: '(?i)^bump |^update .* dependenc'
+      order: 1
+    - title: Changes
+      order: 0
 
 dockers_v2:
   - id: image
