@@ -36,6 +36,8 @@ The level comes from labels on the PR, which apply per PR:
 
 `CHANGELOG.md` is frozen. Release notes live on [GitHub Releases](https://github.com/chan-labs/quizzotic/releases); the entries that were queued in `CHANGELOG.md` before automation ship in the first automated release.
 
+If publishing fails, the tag already exists, so the next run starts from it and would never publish that version. Re-run the failed `publish` job of the same workflow run (the tag is kept), or use the manual fallback below.
+
 ## Manual release (fallback)
 
 If the automatic workflow is down, push a tag from an up-to-date `main`: `git tag v0.6.1 origin/main && git push origin v0.6.1`. `release.yml` still triggers on any pushed `v*` tag and publishes the same artifacts. Tags are `v` plus a semver version; the older `v0.1` predates this convention. Tags with a pre-release suffix (`v0.7.0-rc.1`) are marked as pre-releases and do not move `latest`. The automatic version job ignores such tags and picks the highest plain `vX.Y.Z` tag.

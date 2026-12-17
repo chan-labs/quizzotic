@@ -60,15 +60,20 @@ jobs:
             exit 0
           fi
 
-          prs=$(
-            for c in $commits; do
-              found=$(gh api "repos/$REPO/commits/$c/pulls" --jq '[.[] | select(.merged_at != null) | {number, labels: [.labels[].name], author: .user.login, author_type: .user.type}]')
-              if [ "$found" = "[]" ]; then
-                echo "No merged pull request for commit $c; ignoring it." >&2
-              fi
-              echo "$found"
-            done | jq -s 'add // [] | unique_by(.number)'
-          )
+          # A failed lookup must fail the run (a missed label could hide a major
+          # bump); only a successful empty answer means "no PR for this commit".
+          : > "$RUNNER_TEMP/prs.ndjson"
+          for c in $commits; do
+            found=$(gh api "repos/$REPO/commits/$c/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main") | {number, labels: [.labels[].name], author: .user.login, author_type: .user.type}]') || {
+              echo "::error::could not look up the pull request for commit $c"
+              exit 1
+            }
+            if [ "$found" = "[]" ]; then
+              echo "No merged pull request for commit $c; ignoring it."
+            fi
+            echo "$found" >> "$RUNNER_TEMP/prs.ndjson"
+          done
+          prs=$(jq -s 'add // [] | unique_by(.number)' "$RUNNER_TEMP/prs.ndjson")
           echo "Merged PRs since $latest (number, labels, author):"
           echo "$prs" | jq -c '.[]'
 
