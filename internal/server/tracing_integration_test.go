@@ -305,3 +305,49 @@ func TestEverySpanLinkedToRequest(t *testing.T) {
 	}
 	check(t)
 }
+
+// TestReadPageAndErrorRequestsLinked extends the linkage check to a read path,
+// an authenticated web page and a 4xx response: each is one trace with every
+// parent recorded.
+func TestReadPageAndErrorRequestsLinked(t *testing.T) {
+	e := newTraceEnv(t)
+	p := e.create(t, e.human, openBody("Linked read prompt"))
+	web := e.webSession(t)
+
+	cases := []struct {
+		name string
+		want int
+		do   func() int
+	}{
+		{"api read", http.StatusOK, func() int { return e.req(t, "GET", "/problems/"+p.ID.String(), e.human, nil, nil).code }},
+		{"api list", http.StatusOK, func() int { return e.req(t, "GET", "/problems", e.human, nil, nil).code }},
+		{"web page", http.StatusOK, func() int { code, _ := web.page(t, "/tags"); return code }},
+		{"4xx not found", http.StatusNotFound, func() int {
+			return e.req(t, "GET", "/problems/00000000-0000-4000-8000-000000000000", e.human, nil, nil).code
+		}},
+		{"4xx unauthenticated", http.StatusUnauthorized, func() int { return e.req(t, "GET", "/problems", "bad-token", nil, nil).code }},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e.exp.Reset()
+			if got := c.do(); got != c.want {
+				t.Fatalf("status = %d, want %d", got, c.want)
+			}
+			// The client may return before the server span has ended.
+			for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+				root := false
+				for _, s := range e.exp.GetSpans() {
+					root = root || !s.Parent.IsValid()
+				}
+				if root {
+					break
+				}
+			}
+			spans := e.exp.GetSpans()
+			if len(spans) == 0 {
+				t.Fatal("no spans recorded")
+			}
+			requireOneTrace(t, spans)
+		})
+	}
+}

@@ -3,9 +3,11 @@
 package platform
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -187,6 +189,92 @@ func noSentinel(t *testing.T, spans tracetest.SpanStubs, value string) {
 		}
 		if strings.Contains(s.Name+s.Status.Description, value) {
 			t.Errorf("span %q name or status carries %q", s.Name, value)
+		}
+	}
+}
+
+// A scan or convert failure quotes the stored value; no trace may carry it.
+func TestScanErrorsRedactedFromSpans(t *testing.T) {
+	exp := tracetest.NewInMemoryExporter()
+	prev := otel.GetTracerProvider()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSyncer(exp)))
+	t.Cleanup(func() { otel.SetTracerProvider(prev) })
+
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { db.Close() })
+	const sentinel = "row-sentinel-7e21"
+	q := NewTracedExecer(db, "sqlite")
+	for _, stmt := range []string{`CREATE TABLE t (v TEXT)`, `INSERT INTO t (v) VALUES ('` + sentinel + `')`} {
+		if _, err := db.ExecContext(t.Context(), stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// The failure travels the real paths: a service span and a transaction span.
+	scan := func(ctx context.Context) error {
+		var n int
+		return q.QueryRowContext(ctx, `SELECT v FROM t`).Scan(&n)
+	}
+	var err1 error
+	func() {
+		ctx, end := TraceMethod(t.Context(), "svc.Scan")
+		defer end(&err1)
+		err1 = fmt.Errorf("load: %w", scan(ctx))
+	}()
+	if err1 == nil || !strings.Contains(err1.Error(), sentinel) {
+		t.Fatalf("setup: scan error %v does not quote the value, so the test proves nothing", err1)
+	}
+	ctx, tx := q.TraceTx(t.Context())
+	EndSpan(tx, scan(ctx))
+
+	spans := exp.GetSpans()
+	noSentinel(t, spans, sentinel)
+	failed := 0
+	for _, s := range spans {
+		if s.Name == "svc.Scan" || s.Name == "db.transaction" {
+			if s.Status.Code != codes.Error {
+				t.Errorf("%s status = %v, want Error", s.Name, s.Status)
+			}
+			failed++
+		}
+	}
+	if failed != 2 {
+		t.Errorf("%d failed spans, want 2", failed)
+	}
+}
+
+func TestTransactionSpanStatus(t *testing.T) {
+	exp := tracetest.NewInMemoryExporter()
+	prev := otel.GetTracerProvider()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSyncer(exp)))
+	t.Cleanup(func() { otel.SetTracerProvider(prev) })
+
+	q := NewTracedExecer(nil, "sqlite")
+	for _, c := range []struct {
+		name string
+		err  error
+		want codes.Code
+	}{
+		{"commit", nil, codes.Unset},
+		{"not found", NotFound("problem"), codes.Unset},
+		{"no rows", fmt.Errorf("get: %w", sql.ErrNoRows), codes.Unset},
+		{"validation", fmt.Errorf("create: %w", Validation("bad")), codes.Unset},
+		{"server problem", &Problem{Status: http.StatusInternalServerError}, codes.Error},
+		{"driver failure", errors.New("disk I/O error"), codes.Error},
+	} {
+		exp.Reset()
+		_, span := q.TraceTx(t.Context())
+		EndSpan(span, c.err)
+		got := exp.GetSpans()
+		if len(got) != 1 || got[0].Name != "db.transaction" {
+			t.Fatalf("%s: spans = %v", c.name, got)
+		}
+		if got[0].Status.Code != c.want {
+			t.Errorf("%s: db.transaction status = %v, want %v", c.name, got[0].Status.Code, c.want)
 		}
 	}
 }
