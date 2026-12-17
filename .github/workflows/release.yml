@@ -1,10 +1,21 @@
 name: Release
 
-# Runs only when a semver tag is pushed. Never on branches or pull requests.
+# Publishes a GitHub release and the ghcr.io image for one tag. Never runs on
+# branches or pull requests. Two entry points:
+#   - a hand-pushed `v*` tag (manual releases), and
+#   - workflow_call from auto-release.yml, which creates the tag with GITHUB_TOKEN.
+#     A tag pushed with GITHUB_TOKEN does not trigger other workflows, so the
+#     automatic path calls this workflow directly instead of relying on the tag push.
 on:
   push:
     tags:
       - 'v*'
+  workflow_call:
+    inputs:
+      tag:
+        description: Existing tag to release, for example v0.6.0
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -16,9 +27,22 @@ jobs:
     permissions:
       contents: write
       packages: write
+    env:
+      # Empty on a tag push; the tag name is then github.ref_name.
+      INPUT_TAG: ${{ inputs.tag }}
     steps:
+      - name: Resolve tag
+        id: tag
+        run: |
+          tag="${INPUT_TAG:-$GITHUB_REF_NAME}"
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::refusing to release '$tag': not a vMAJOR.MINOR.PATCH tag"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: refs/tags/${{ steps.tag.outputs.tag }}
           persist-credentials: false
           fetch-depth: 0
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
@@ -41,3 +65,4 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GORELEASER_CURRENT_TAG: ${{ steps.tag.outputs.tag }}

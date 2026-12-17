@@ -25,6 +25,8 @@ Open-source spaced-repetition quiz service. Go (stdlib-first), SQLite/Postgres, 
 10. **Plain `git` only.** If git (signing, push, the 1Password agent) is refused or fails, stop and report the exact refusal. No `/usr/bin/git`, proxies, hook changes or disabling signing.
 11. **Merging.** Reviewer PASS plus every required check green on the head commit; the coordinator's merge rules are in `.claude/skills/coordinate/SKILL.md` step 3.6.
 
+12. **Releases.** Every PR merged to `main` cuts a release (`docs/releasing.md`); `CHANGELOG.md` is frozen, never edit it. The PR title becomes the release note, so make it say what changed. Label PRs that only change docs, CI workflows, skills, agent files or other non-shipping tooling `no-release`. Leave the others unlabelled (minor) or use `patch` for a fix. Agents never apply `major`; if a change looks breaking, say so in the PR body and leave the label to the maintainer.
+
 ## Agent checklist
 
 Project-specific checks for the `task-implementer` and `task-reviewer` agents (`.claude/agents/`). The agents are repo-agnostic and apply this section. The numbered rules above still apply.

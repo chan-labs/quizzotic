@@ -1,23 +1,46 @@
 # Releasing
 
-Releases are cut by creating a new GitHub Release with a new tag (in the GitHub Releases UI, or with `gh release create`) and letting the `Release` workflow generate the artifacts. Prefer creating the tag through a GitHub Release; a hand-pushed `v*` tag also triggers the workflow.
+Every PR merged to `main` cuts a release automatically. Nobody tags by hand.
 
-The workflow (`.github/workflows/release.yml`) is triggered by the push of a tag matching `v*`, never by branches or pull requests (it does not listen for the `release` event). Publishing a release with a new tag creates that tag in the repository, and that tag push starts the workflow. It runs GoReleaser, which:
+## How it works
 
-- builds static binaries (`CGO_ENABLED=0`) for linux, darwin and windows on amd64 and arm64;
-- publishes archives, `checksums.txt` and a changelog as a GitHub release;
-- builds and pushes a multi-arch (amd64, arm64) distroless image to `ghcr.io/chan-labs/quizzotic`, tagged `<version>` and `latest`.
+1. The merge queue squash-merges the PR to `main`. That push starts `.github/workflows/auto-release.yml`.
+2. The `version` job finds the merged PR for each commit on `main` since the latest `v*` tag (the commits-to-pulls API), reads its labels and author, and runs `tools/nextversion` (unit tested; `go test ./tools/nextversion`). It then creates the tag through the API.
+3. The `publish` job calls `.github/workflows/release.yml` for that tag. A tag pushed with `GITHUB_TOKEN` does not start other workflows, so the automatic path calls the release workflow directly instead of waiting for a tag push.
+4. `release.yml` runs GoReleaser, which:
+   - builds static binaries (`CGO_ENABLED=0`) for linux, darwin and windows on amd64 and arm64;
+   - publishes archives, `checksums.txt` and release notes (one line per merged PR title, dependency bumps grouped apart) as a GitHub release;
+   - builds and pushes a multi-arch (amd64, arm64) distroless image to `ghcr.io/chan-labs/quizzotic`, tagged `<version>` and `latest`.
 
-## Cutting a release
+Image tags have no leading `v`: git tag `v0.6.0` publishes `ghcr.io/chan-labs/quizzotic:0.6.0` (and `latest`).
 
-1. Move the `[Unreleased]` entries in `CHANGELOG.md` under a new version heading and merge to `main`.
-2. Create the release from `main` with a new tag: in the GitHub UI choose "Draft a new release", "Choose a tag", type a new tag such as `v0.3.0` and publish; or run `gh release create v0.3.0 --target main --title v0.3.0 --generate-notes`. Tags are `v` plus a semver version, for example `v0.3.0`; the older `v0.1` predates this convention.
-3. Watch the `Release` workflow. It uploads the archives and `checksums.txt` to the release and pushes the image. Tags with a pre-release suffix (`v0.3.0-rc.1`) are marked as pre-releases and do not move `latest`.
-4. First release only: the GHCR package is created private. In the repository's package settings, change its visibility to public and link it to the repository, then check `docker pull ghcr.io/chan-labs/quizzotic:<version>` works while logged out.
+Releases are serialized (concurrency group `auto-release`, never cancelled mid-run). GitHub keeps only the newest waiting run, so a run can be dropped while another publishes; the next run covers every PR since the latest tag, so no label is lost.
 
-Image tags have no leading `v`: git tag `v0.2.0` publishes `ghcr.io/chan-labs/quizzotic:0.2.0` (and `latest`).
+## Choosing the level
 
-Notes on a release created in the UI. The tag does not exist until the release is published, so saving it as a draft starts nothing. GoReleaser finds the release for the tag and fills it in; its default `keep-existing` mode leaves any notes you wrote in place.
+The level comes from labels on the PR, which apply per PR:
+
+| Label | Effect |
+| --- | --- |
+| `no-release` | No release. Wins over every other label. Use for PRs that only change docs, CI, skills, agent files or other non-shipping tooling. |
+| `major` | Next major version (`v0.5.0` to `v1.0.0`). Only the maintainer applies it. Agents never do. |
+| `minor` | Next minor version (`v0.5.0` to `v0.6.0`). The default when no level label is set. |
+| `patch` | Next patch version (`v0.5.0` to `v0.5.1`). Fixes and dependency bumps. |
+
+- With several level labels, the highest wins. Other labels are ignored.
+- PRs by bots (Dependabot and the like) default to `patch`. `.github/dependabot.yml` also adds the `patch` label to its PRs.
+- Agent PRs are authored by the maintainer's account and default like any human PR: minor unless labelled.
+- Still on 0.x, so a default merge goes 0.6.0, 0.7.0, and so on.
+- Add or fix the label before the PR merges. A label changed afterwards does not alter a release already cut.
+- The PR title is the release note, so write it for the reader. Release notes come from GoReleaser's changelog, which cannot see labels, so the title of a `no-release` PR still appears in the notes of the next release.
+
+`CHANGELOG.md` is frozen. Release notes live on [GitHub Releases](https://github.com/chan-labs/quizzotic/releases); the entries that were queued in `CHANGELOG.md` before automation ship in the first automated release.
+
+## Manual release (fallback)
+
+If the automatic workflow is down, push a tag from an up-to-date `main`: `git tag v0.6.1 origin/main && git push origin v0.6.1`. `release.yml` still triggers on any pushed `v*` tag and publishes the same artifacts. Tags are `v` plus a semver version; the older `v0.1` predates this convention. Tags with a pre-release suffix (`v0.7.0-rc.1`) are marked as pre-releases and do not move `latest`. The automatic version job ignores such tags and picks the highest plain `vX.Y.Z` tag.
+
+First release only: the GHCR package is created private. In the repository's package settings, change its visibility to public and link it to the repository, then check `docker pull ghcr.io/chan-labs/quizzotic:<version>` works while logged out.
 
 ## Trying it locally
 
