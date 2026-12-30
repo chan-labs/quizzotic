@@ -111,10 +111,16 @@
     text.className = "image-missing";
     text.textContent = img.alt;
     if (img.title) text.title = img.title;
-    var parent = img.parentNode;
-    var box = parent && parent.tagName === "PICTURE" ? parent : img;
+    text.qzSrc = img.qzSrc;
+    var box = boxOf(img);
     if (img.qz && img.qz.button) img.qz.button.remove();
     box.replaceWith(text);
+  }
+
+  // boxOf is what an image takes up on the page.
+  function boxOf(img) {
+    var parent = img.parentNode;
+    return parent && parent.tagName === "PICTURE" ? parent : img;
   }
 
   function failed(img) {
@@ -134,6 +140,8 @@
   function setUp(img) {
     if (img.qz) return;
     img.qz = { chosen: null, turn: 0, button: null, retrying: false };
+    // What the server wrote, to know the image again in a new preview.
+    img.qzSrc = img.getAttribute("src");
     if (img.getAttribute("data-still")) {
       var button = document.createElement("button");
       button.type = "button";
@@ -155,6 +163,47 @@
   function setUpAll() {
     main.querySelectorAll("img.qz-image").forEach(setUp);
   }
+
+  // swapPreview shows the HTML of a new preview in target, keeping the images
+  // that are already there: a paused GIF stays paused, and one that could not be
+  // loaded is not asked for again.
+  window.quizzoticSwapPreview = function (target, html) {
+    var next = document.createElement("template");
+    next.innerHTML = html; // nothing in a template is fetched
+    var old = new Map(); // src -> images, or their alt texts, in page order
+    target.querySelectorAll("img.qz-image, span.image-missing").forEach(function (el) {
+      if (!el.qzSrc) return;
+      if (!old.has(el.qzSrc)) old.set(el.qzSrc, []);
+      old.get(el.qzSrc).push(el);
+    });
+    var moves = [];
+    next.content.querySelectorAll("img.qz-image").forEach(function (img) {
+      var same = old.get(img.getAttribute("src"));
+      if (!same || !same.length) return;
+      var mark = document.createElement("span");
+      moves.push({ mark: mark, kept: same.shift(), alt: img.getAttribute("alt"), title: img.getAttribute("title") });
+      boxOf(img).replaceWith(mark);
+    });
+    target.replaceChildren(next.content);
+    moves.forEach(function (move) {
+      var kept = move.kept;
+      if (move.title === null) kept.removeAttribute("title");
+      else kept.setAttribute("title", move.title);
+      if (kept.tagName !== "IMG") {
+        kept.textContent = move.alt;
+        move.mark.replaceWith(kept);
+        return;
+      }
+      kept.setAttribute("alt", move.alt);
+      var box = boxOf(kept);
+      move.mark.replaceWith(box);
+      var button = kept.qz.button;
+      if (button) {
+        (kept.closest("a") || box).after(button);
+        label(kept);
+      }
+    });
+  };
 
   // Errors do not bubble, so listen on the way down.
   main.addEventListener("error", function (e) {
