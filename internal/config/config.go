@@ -279,3 +279,22 @@ func Parse(data []byte, environ []string) (*Config, error) {
 	}
 	return &cfg, nil
 }
+
+// ImagesFromEnv returns the images block built from the defaults and the
+// QUIZZOTIC_IMAGES_* variables of environ alone, for the commands that take a
+// storage URL instead of a config file. Other variables are not read.
+func ImagesFromEnv(environ []string) (Images, error) {
+	var own []string
+	for _, kv := range environ {
+		if strings.HasPrefix(kv, EnvPrefix+"IMAGES_") {
+			own = append(own, kv)
+		}
+	}
+	cfg := Default()
+	problems := applyEnv(&cfg, own)
+	problems = append(problems, cfg.Images.validate()...)
+	if len(problems) > 0 {
+		return Images{}, &Error{Problems: problems}
+	}
+	return cfg.Images, nil
+}

@@ -41,6 +41,12 @@ type Store interface {
 	// transaction joins that transaction.
 	WithReadTx(ctx context.Context, fn func(tx Store) error) error
 
+	// WithSnapshotTx is WithReadTx in which every read sees the database as it
+	// was at one moment, whatever commits meanwhile (REPEATABLE READ on
+	// Postgres; any SQLite read transaction). Calling it inside an open
+	// transaction joins that transaction, with that transaction's isolation.
+	WithSnapshotTx(ctx context.Context, fn func(tx Store) error) error
+
 	// Users and Identities are bound to this Store's transaction, if any.
 	Users() auth.UserRepo
 	Identities() auth.IdentityRepo

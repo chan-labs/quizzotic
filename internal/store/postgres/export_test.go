@@ -15,7 +15,7 @@ import (
 
 // TestExportSQLiteToPostgresAndBack is the M9.2 check: a rich data set built
 // in SQLite exports, imports into an empty Postgres, and exports again to
-// byte-identical JSON; the same document then goes back into a fresh SQLite
+// a byte-identical archive; the same archive then goes back into a fresh SQLite
 // and exports identically a third time.
 func TestExportSQLiteToPostgresAndBack(t *testing.T) {
 	ctx := t.Context()
@@ -28,14 +28,17 @@ func TestExportSQLiteToPostgresAndBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	fx := storetest.RichFixture(t, src)
-	first := storetest.ExportBytes(t, src, fx.Owner)
+	b := storetest.NewMemoryBucket()
+	storetest.AddExportImages(t, src, b, fx)
+	with := export.WithBucket(b)
+	first := storetest.ExportBytes(t, src, fx.Owner, with)
 
 	// Every exported table has data, including the tag operation kinds and
 	// a reverted one, so the comparison below covers them.
 	var doc struct {
 		Tables map[string][]map[string]any `json:"tables"`
 	}
-	if err := json.Unmarshal(first, &doc); err != nil {
+	if err := json.Unmarshal(storetest.ArchiveEntries(t, first)["export.json"], &doc); err != nil {
 		t.Fatal(err)
 	}
 	for _, tb := range export.Tables {
@@ -68,10 +71,10 @@ func TestExportSQLiteToPostgresAndBack(t *testing.T) {
 	if _, err := pg.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := storetest.ImportBytes(t, pg, first); err != nil {
+	if _, err := storetest.ImportBytes(t, pg, first, with); err != nil {
 		t.Fatalf("import into postgres: %v", err)
 	}
-	second := storetest.ExportBytes(t, pg, fx.Owner)
+	second := storetest.ExportBytes(t, pg, fx.Owner, with)
 	if !bytes.Equal(first, second) {
 		t.Fatalf("export after SQLite -> Postgres differs:\n%s\n----\n%s", first, second)
 	}
@@ -84,10 +87,10 @@ func TestExportSQLiteToPostgresAndBack(t *testing.T) {
 	if _, err := back.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := storetest.ImportBytes(t, back, second); err != nil {
+	if _, err := storetest.ImportBytes(t, back, second, with); err != nil {
 		t.Fatalf("import back into sqlite: %v", err)
 	}
-	if third := storetest.ExportBytes(t, back, fx.Owner); !bytes.Equal(first, third) {
+	if third := storetest.ExportBytes(t, back, fx.Owner, with); !bytes.Equal(first, third) {
 		t.Fatalf("export after Postgres -> SQLite differs:\n%s\n----\n%s", first, third)
 	}
 }

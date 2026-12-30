@@ -183,6 +183,9 @@ type Self struct {
 	Pattern string
 	// UserID extracts, from a 200 body, the ID of the user it describes.
 	UserID func(body []byte) string
+	// Decode, when set, turns a 200 body into the text to search for the other
+	// user's data: a compressed body would hide it.
+	Decode func(body []byte) []byte
 }
 
 // Registry collects registrations. Declare a package-level Registry in the
@@ -407,6 +410,9 @@ func checkSelf(t testing.TB, env *Env, s Self) {
 	}
 	if got := s.UserID(rb.Body); got != ib.ID {
 		t.Errorf("%s as user B describes %q, want %q", s.Pattern, got, ib.ID)
+	}
+	if s.Decode != nil {
+		ra.Body, rb.Body = s.Decode(ra.Body), s.Decode(rb.Body)
 	}
 	noLeak(t, s.Pattern+" as user B", rb, []string{ia.ID, ia.Email, ia.DisplayName})
 	noLeak(t, s.Pattern+" as user A", ra, []string{ib.ID, ib.Email, ib.DisplayName})

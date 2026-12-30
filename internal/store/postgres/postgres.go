@@ -163,20 +163,26 @@ func (s *Store) DB() *sql.DB { return s.db }
 
 // WithTx implements store.Store.
 func (s *Store) WithTx(ctx context.Context, fn func(tx store.Store) error) error {
-	return s.runTx(ctx, false, fn)
+	return s.runTx(ctx, sql.TxOptions{}, fn)
 }
 
 // WithReadTx implements store.Store: BEGIN READ ONLY.
 func (s *Store) WithReadTx(ctx context.Context, fn func(tx store.Store) error) error {
-	return s.runTx(ctx, true, fn)
+	return s.runTx(ctx, sql.TxOptions{ReadOnly: true}, fn)
 }
 
-func (s *Store) runTx(ctx context.Context, readOnly bool, fn func(tx store.Store) error) error {
+// WithSnapshotTx implements store.Store: READ COMMITTED takes a new snapshot
+// for every statement, so this is REPEATABLE READ.
+func (s *Store) WithSnapshotTx(ctx context.Context, fn func(tx store.Store) error) error {
+	return s.runTx(ctx, sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead}, fn)
+}
+
+func (s *Store) runTx(ctx context.Context, opts sql.TxOptions, fn func(tx store.Store) error) error {
 	if s.tx != nil {
 		return fn(s)
 	}
 	txCtx, span := s.traced.TraceTx(ctx)
-	tx, err := s.db.BeginTx(txCtx, &sql.TxOptions{ReadOnly: readOnly})
+	tx, err := s.db.BeginTx(txCtx, &opts)
 	if err != nil {
 		platform.EndSpan(span, err)
 		return err

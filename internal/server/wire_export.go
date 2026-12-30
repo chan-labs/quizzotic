@@ -13,9 +13,16 @@ func init() {
 		After: []string{"cards"},
 		Build: func(w *wiring) {
 			if w.st != nil {
-				w.export = w.mastery.ExportService(w.st, w.logger)
+				w.export = w.mastery.ExportService(w.st, w.logger, export.WithBucket(w.ho.images.Bucket))
 			}
 		},
-		Routes: func(w *wiring, rt *platform.Router) { export.NewHandler(w.export, w.logger).Register(rt) },
+		Routes: func(w *wiring, rt *platform.Router) {
+			export.NewHandler(w.export, w.logger, w.ho.export).Register(rt)
+		},
 	})
+}
+
+// WithExportLimits replaces the time limits of GET /export where positive.
+func WithExportLimits(l export.Limits) HandlerOption {
+	return func(ho *handlerOptions) { ho.export = l }
 }

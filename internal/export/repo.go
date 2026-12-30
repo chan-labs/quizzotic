@@ -17,6 +17,11 @@ var (
 	ErrNotEmpty = errors.New("export: the instance is not empty")
 	// ErrInvalid: the document is not a valid export; the error wraps the reason.
 	ErrInvalid = errors.New("export: invalid document")
+	// ErrNoBucket: the archive holds image files and no bucket is configured.
+	ErrNoBucket = errors.New("export: the archive holds image files and no image bucket is configured")
+	// ErrBucketUnavailable: the configured bucket did not answer before an
+	// export began.
+	ErrBucketUnavailable = errors.New("export: image storage is unavailable")
 )
 
 // Row is one table row: column name to a value of the column's Kind (string,
@@ -46,6 +51,9 @@ type Repo interface {
 // Transactor runs fn with a Repo bound to one store transaction.
 type Transactor interface {
 	InTx(ctx context.Context, fn func(Repo) error) error
+	// ReadSnapshot runs fn in a read-only transaction in which every read sees
+	// the database as it was at one moment.
+	ReadSnapshot(ctx context.Context, fn func(Repo) error) error
 }
 
 // Rebuilder recomputes the projections (cards, mastery and its history) of a

@@ -34,7 +34,7 @@ func TestExportAndImportCommands(t *testing.T) {
 		t.Errorf("export bad --user: code=%d stderr=%q", code, errs)
 	}
 
-	file := filepath.Join(dir, "export.json")
+	file := filepath.Join(dir, "export.zip")
 	if code, _, errs := run(t, "export", "--storage-url", srcURL, "--user", fx.Owner.String(), "--out", file); code != 0 {
 		t.Fatalf("export: code=%d stderr=%s", code, errs)
 	}
@@ -42,7 +42,7 @@ func TestExportAndImportCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bytes.Contains(doc, []byte("other@example.com")) || !bytes.Contains(doc, []byte("owner@example.com")) {
+	if json := storetest.ArchiveEntries(t, doc)["export.json"]; bytes.Contains(json, []byte("other@example.com")) || !bytes.Contains(json, []byte("owner@example.com")) {
 		t.Errorf("export holds the wrong user's data")
 	}
 	// Standard output gets the same bytes.
@@ -74,7 +74,7 @@ func TestExportAndImportCommands(t *testing.T) {
 	if code, _, errs := run(t, "import", "--storage-url", "sqlite://"+filepath.Join(dir, "bad.db"), "--in", bad); code != 1 || !strings.Contains(errs, "import:") {
 		t.Errorf("truncated import: code=%d stderr=%q", code, errs)
 	}
-	if code, _, errs := run(t, "export", "--storage-url", "sqlite://"+filepath.Join(dir, "bad.db")); code != 1 || !strings.Contains(errs, "no users") {
-		t.Errorf("export of a failed import's database: code=%d stderr=%q", code, errs)
+	if _, err := os.Stat(filepath.Join(dir, "bad.db")); err == nil {
+		t.Error("an unreadable archive created a database")
 	}
 }

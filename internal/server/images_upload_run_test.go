@@ -82,6 +82,7 @@ type imgEnv struct {
 	fake *fakebucket.Fake
 	logs *syncBuffer
 	stop func()
+	db   string
 }
 
 type imgSetup struct {
@@ -133,7 +134,7 @@ func newImgEnv(t *testing.T, s imgSetup) *imgEnv {
 	logs := &syncBuffer{}
 	srv := serverrun.StartLogging(t, &cfg, s.opts, slog.New(slog.NewTextHandler(logs, nil)))
 	e := newRunClientEnv(t, s.idp, srv.URL, s.db)
-	return &imgEnv{probEnv: e, fake: s.fake, logs: logs, stop: srv.Stop}
+	return &imgEnv{probEnv: e, fake: s.fake, logs: logs, stop: srv.Stop, db: s.db}
 }
 
 // send makes one request; body may be nil, []byte or an io.Reader.

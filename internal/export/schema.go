@@ -44,7 +44,11 @@ type Table struct {
 	// left NULL while the table is inserted and set afterwards, so row order
 	// does not matter.
 	Deferred string
+	// Since is the first format version that carries the table; zero means 1.
+	Since int
 }
+
+func (t Table) inVersion(v int) bool { return t.Since <= v }
 
 // Col returns the column named name.
 func (t Table) Col(name string) (Column, bool) {
@@ -92,9 +96,9 @@ const byProblemOwner = `problem_id IN (SELECT id FROM problems WHERE owner_id = 
 //
 // Not exported, on purpose: cards, tag_mastery and mastery_snapshots (rebuilt
 // from the attempt log on import), and web_sessions, login_states and
-// idempotency_keys (ephemeral). Also not yet exported: images and image_refs,
-// whose rows travel with their files. A version's image: references are part of
-// its text, which is exported and imports as it is.
+// idempotency_keys (ephemeral). Only ready images are exported: a pending one
+// may have no file and a deleting one is on its way out. Their files travel
+// beside the document, in the archive.
 var Tables = []Table{
 	{
 		Name: "users",
@@ -180,10 +184,26 @@ var Tables = []Table{
 			actor("client")),
 		Key: []string{"id"}, Owner: `user_id = ?`, OwnerCol: "user_id",
 	},
+	{
+		Name: "images",
+		Cols: cols(txt("id"), txt("owner_id"), txt("sha256"), txt("media_type"), num("bytes"), num("width"),
+			num("height"), num("frames"), txt("state"), at("unreferenced_since"), actor("created_by"), at("created_at")),
+		Key: []string{"id"}, Owner: `owner_id = ? AND state = 'ready'`, OwnerCol: "owner_id", Since: 2,
+	},
+	{
+		Name: "image_refs",
+		Cols: cols(txt("image_id"), txt("problem_id"), num("version")),
+		Key:  []string{"problem_id", "version", "image_id"},
+		// Only ready images are referenced; the state is checked all the same,
+		// so no reference is exported without its image.
+		Owner: `image_id IN (SELECT id FROM images WHERE owner_id = ? AND state = 'ready')`, Since: 2,
+	},
 }
 
 // Names of tables the service treats specially.
 const (
-	usersTable    = "users"
-	attemptsTable = "attempts"
+	usersTable     = "users"
+	attemptsTable  = "attempts"
+	imagesTable    = "images"
+	imageRefsTable = "image_refs"
 )

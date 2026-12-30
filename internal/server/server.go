@@ -16,6 +16,7 @@ import (
 	"github.com/chan-labs/quizzotic/internal/auth"
 	"github.com/chan-labs/quizzotic/internal/config"
 	"github.com/chan-labs/quizzotic/internal/domain"
+	"github.com/chan-labs/quizzotic/internal/export"
 	"github.com/chan-labs/quizzotic/internal/images"
 	"github.com/chan-labs/quizzotic/internal/me"
 	"github.com/chan-labs/quizzotic/internal/metrics"
@@ -83,6 +84,9 @@ type Options struct {
 	// StillWriteTimeout, when positive, replaces the images package's time
 	// limit for writing a GIF's still (tests use a short one).
 	StillWriteTimeout time.Duration
+	// ExportLimits, where positive, replaces the export package's time limits
+	// (tests use short ones).
+	ExportLimits export.Limits
 	// ImageCollectionInterval, when positive, replaces the
 	// ImageCollectionInterval constant, and ImageCollectionClock, when set,
 	// the clock that decides which images are old enough (tests use both).
@@ -225,6 +229,7 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, opts Opti
 	hopts = append(hopts, authOpts...)
 	hopts = append(hopts, WithScheduling(cfg.Scheduling))
 	hopts = append(hopts, WithImages(imageOpts))
+	hopts = append(hopts, WithExportLimits(opts.ExportLimits))
 
 	// Unused images are collected in the background. Without a bucket the
 	// collector does nothing, so rows and references stay.
@@ -351,6 +356,7 @@ type HandlerOption func(*handlerOptions)
 type handlerOptions struct {
 	web     *auth.LoginHandler
 	images  images.Options
+	export  export.Limits
 	me      *me.Service
 	tags    *tags.Service
 	site    *web.Web
