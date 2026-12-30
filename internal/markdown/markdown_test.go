@@ -29,7 +29,7 @@ func TestImages(t *testing.T) {
 		"entity alt":         {"![a&amp;b&nbsp;](image:abc)", []got{{"a&b\u00a0", "abc"}}},
 		"raw html alt":       {"![<br>](image:abc)", []got{{"", "abc"}}},
 		"in a link":          {"[![x](image:abc)](https://example.com)", []got{{"x", "abc"}}},
-		"nested":             {"![o ![i](image:def)](image:abc)", []got{{"o i", "abc"}, {"i", "def"}}},
+		"nested":             {"![o ![i](image:def)](image:abc)", []got{{"o i", "def"}, {"", "abc"}}},
 		"two":                {"![a](image:1) ![b](image:2)", []got{{"a", "1"}, {"b", "2"}}},
 		"fenced code":        {"```\n![x](image:abc)\n```", nil},
 		"tilde code":         {"~~~\n![x](image:abc)\n~~~", nil},
@@ -42,10 +42,18 @@ func TestImages(t *testing.T) {
 		"no image at all":    {"image:abc", nil},
 		"undefined shortcut": {"![c]", nil},
 	} {
+		doc := markdown.Parse(c.src)
 		var refs []got
-		for _, i := range markdown.Images(c.src) {
-			if ref, ok := i.Reference(); ok {
-				refs = append(refs, got{i.Alt, ref})
+		for i, d := range doc.Destinations {
+			if ref, ok := d.Reference(); ok {
+				g := got{ref: ref}
+				if i < len(doc.Alts) {
+					g.alt = doc.Alts[i].Text
+				}
+				if d.BlankAlt != (strings.TrimSpace(g.alt) == "") && name != "nested" {
+					t.Errorf("%s: blank = %v with alt %q", name, d.BlankAlt, g.alt)
+				}
+				refs = append(refs, g)
 			}
 		}
 		if !reflect.DeepEqual(refs, c.want) {
@@ -64,10 +72,27 @@ func TestImages(t *testing.T) {
 	}
 }
 
-func TestImagesKeepTheSourceSpelling(t *testing.T) {
-	i := markdown.Images("![<b {{a}}>](image&#58;abc)")
-	if len(i) != 1 || i[0].RawDestination != "image&#58;abc" || i[0].Destination != "image:abc" ||
-		!strings.Contains(i[0].AltSource, "{{a}}") {
-		t.Errorf("images = %+v", i)
+func TestParseKeepsTheSourceSpelling(t *testing.T) {
+	doc := markdown.Parse("![<b title=\"{{a}}\">](image&#58;abc)")
+	want := markdown.Document{
+		Destinations: []markdown.Destination{{URL: "image:abc", Raw: "image&#58;abc", BlankAlt: true}},
+		Alts:         []markdown.Alt{{Source: "<b title=\"{{a}}\">"}},
+	}
+	if !reflect.DeepEqual(doc, want) {
+		t.Errorf("parse = %+v, want %+v", doc, want)
+	}
+}
+
+// One entry for a reference definition however often it is used, one alt text
+// for a nest, and a blank image anywhere in it is noticed.
+func TestParseDoesNotRepeat(t *testing.T) {
+	doc := markdown.Parse(strings.Repeat("![a][d] ", 50) + "![][d] ![x ![ ](u) y](v)\n\n[d]: image:abc")
+	want := []markdown.Destination{
+		{URL: "image:abc", Raw: "image:abc", BlankAlt: true},
+		{URL: "u", Raw: "u", BlankAlt: true},
+		{URL: "v", Raw: "v"},
+	}
+	if !reflect.DeepEqual(doc.Destinations, want) || len(doc.Alts) != 52 {
+		t.Errorf("destinations = %+v, %d alts", doc.Destinations, len(doc.Alts))
 	}
 }

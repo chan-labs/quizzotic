@@ -28,53 +28,121 @@ func Convert(source []byte, w io.Writer) error { return engine.Convert(source, w
 // It is matched without regard to case, as URL schemes are.
 const ImageScheme = "image:"
 
-// Image is one image of a Markdown document, inline or reference style. An
-// image written inside another's alt text is listed too.
-type Image struct {
-	// Alt is the alt text as the page shows it.
-	Alt string
-	// AltSource is everything written as alt text, escapes and entities
-	// unresolved, including the raw HTML the page leaves out.
-	AltSource string
-	// Destination is the URL with escapes and entities resolved, as the
-	// renderer resolves them.
-	Destination string
-	// RawDestination is the URL as the source spells it, so a caller can
-	// replace it in the source.
-	RawDestination string
+// Document is what the images of a Markdown text say. Everything in it is at
+// most about the size of the text, however the images are nested or however
+// often a reference definition is used.
+type Document struct {
+	// Destinations are the image URLs, one for each place the source spells
+	// one: an inline image, or a reference definition that images use. They are
+	// in the order of their first use. Images written inside another's alt text
+	// count too.
+	Destinations []Destination
+	// Alts are the alt texts of the images that are not inside another's. A
+	// nested image's alt text is part of the outer one's.
+	Alts []Alt
 }
 
-// Reference returns what follows image: in the destination, and whether the
-// image is a reference to an uploaded one at all. The reference is not checked:
-// it may be empty or no ID.
-func (i Image) Reference() (string, bool) {
-	if len(i.Destination) < len(ImageScheme) || !strings.EqualFold(i.Destination[:len(ImageScheme)], ImageScheme) {
+// Destination is one image URL of a document.
+type Destination struct {
+	// URL has escapes and entities resolved, as the renderer resolves them.
+	URL string
+	// Raw is the URL as the source spells it, so a caller can replace it in
+	// the source (all of them in one pass, as with a strings.Replacer).
+	Raw string
+	// BlankAlt says that an image with this destination shows no alt text.
+	BlankAlt bool
+}
+
+// Alt is the alt text of one image.
+type Alt struct {
+	// Text is the alt text as the page shows it.
+	Text string
+	// Source is everything written as alt text, escapes and entities
+	// unresolved, including the raw HTML the page leaves out.
+	Source string
+}
+
+// Reference returns what follows image: in the URL, and whether the image is a
+// reference to an uploaded one at all. The reference is not checked: it may be
+// empty or no ID.
+func (d Destination) Reference() (string, bool) {
+	if len(d.URL) < len(ImageScheme) || !strings.EqualFold(d.URL[:len(ImageScheme)], ImageScheme) {
 		return "", false
 	}
-	return i.Destination[len(ImageScheme):], true
+	return d.URL[len(ImageScheme):], true
 }
 
-// Images lists the images of source in document order.
-func Images(source string) []Image {
+// Parse reads the images of source, in time and memory that do not grow with
+// how deeply they nest.
+func Parse(source string) Document {
+	var doc Document
 	// Every image starts with "![", and parsing costs far more than looking.
 	if !strings.Contains(source, "![") {
-		return nil
+		return doc
 	}
 	src := []byte(source)
-	var out []Image
+	// Images that use one reference definition share its bytes, so they are
+	// told apart from other destinations by where the bytes are.
+	type spelling struct {
+		first *byte
+		n     int
+	}
+	seen := map[spelling]int{}
+	// open has one entry for each image the walk is inside: whether it has
+	// shown any text yet.
+	var open []bool
+	show := func(text []byte, raw bool) {
+		if len(open) == 0 || open[len(open)-1] {
+			return
+		}
+		s := string(text)
+		if !raw {
+			s = resolve(text)
+		}
+		open[len(open)-1] = strings.TrimSpace(s) != ""
+	}
 	// The walker never fails.
 	_ = ast.Walk(engine.Parser().Parse(text.NewReader(src)), func(n ast.Node, entering bool) (ast.WalkStatus, error) {
-		img, ok := n.(*ast.Image)
-		if !ok || !entering {
-			return ast.WalkContinue, nil
+		switch t := n.(type) {
+		case *ast.Text:
+			if entering {
+				show(t.Segment.Value(src), t.IsRaw())
+			}
+		case *ast.String:
+			if entering {
+				show(t.Value, true)
+			}
+		case *ast.Image:
+			if entering {
+				if len(open) == 0 {
+					var alt, raw strings.Builder
+					altText(t, src, &alt, &raw)
+					doc.Alts = append(doc.Alts, Alt{Text: alt.String(), Source: raw.String()})
+				}
+				open = append(open, false)
+				break
+			}
+			shown := open[len(open)-1]
+			open = open[:len(open)-1]
+			if shown && len(open) > 0 {
+				open[len(open)-1] = true
+			}
+			key := spelling{n: len(t.Destination)}
+			if key.n > 0 {
+				key.first = &t.Destination[0]
+			}
+			i, ok := seen[key]
+			if !ok {
+				i = len(doc.Destinations)
+				seen[key] = i
+				doc.Destinations = append(doc.Destinations,
+					Destination{URL: resolve(t.Destination), Raw: string(t.Destination)})
+			}
+			doc.Destinations[i].BlankAlt = doc.Destinations[i].BlankAlt || !shown
 		}
-		var alt, raw strings.Builder
-		altText(img, src, &alt, &raw)
-		out = append(out, Image{Alt: alt.String(), AltSource: raw.String(),
-			Destination: resolve(img.Destination), RawDestination: string(img.Destination)})
 		return ast.WalkContinue, nil
 	})
-	return out
+	return doc
 }
 
 func resolve(b []byte) string {

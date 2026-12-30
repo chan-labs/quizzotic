@@ -132,6 +132,11 @@ func insertVersion(ctx context.Context, q execer, v problems.Version) error {
 	return err
 }
 
+// LockOwner implements problems.Repo.
+func (r problemRepo) LockOwner(ctx context.Context, ownerID domain.ID) error {
+	return lockOwner(ctx, r.q, ownerID)
+}
+
 func (r problemRepo) Create(ctx context.Context, ownerID domain.ID, p problems.Problem, v problems.Version) error {
 	if p.OwnerID != ownerID {
 		return errors.New("problems: problem owner does not match owner id")

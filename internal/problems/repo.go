@@ -55,6 +55,12 @@ type Current struct {
 // missing ones. Callers that need CreateWithVersion/AppendVersion to be atomic
 // with other writes run them inside store.WithTx.
 type Repo interface {
+	// LockOwner takes the owner's lock for the rest of the transaction, the
+	// same one tags.Repo.LockOwner takes. A write to an existing problem takes
+	// it before it touches the problem, because other holders of the lock (a
+	// seeding run) come to the problem while holding it.
+	LockOwner(ctx context.Context, ownerID domain.ID) error
+
 	// Create inserts p and its first version (v.Version must be 1 and
 	// p.CurrentVersion 1) in one statement group.
 	Create(ctx context.Context, ownerID domain.ID, p Problem, v Version) error

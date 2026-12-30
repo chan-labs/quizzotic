@@ -75,8 +75,15 @@ type EditTransactor interface {
 	InEditTx(ctx context.Context, fn func(r Repo, refs ImageRefs, onMajor MajorEditHandler) error) error
 }
 
-// inEditTx runs fn in a transaction with the major-edit handler for it.
-func (s *Service) inEditTx(ctx context.Context, fn func(Repo, ImageRefs, MajorEditHandler) error) error {
+// inEditTx runs fn in a transaction that holds the owner's lock, with the
+// major-edit handler for it.
+func (s *Service) inEditTx(ctx context.Context, ownerID domain.ID, do func(Repo, ImageRefs, MajorEditHandler) error) error {
+	fn := func(r Repo, refs ImageRefs, h MajorEditHandler) error {
+		if err := r.LockOwner(ctx, ownerID); err != nil {
+			return err
+		}
+		return do(r, refs, h)
+	}
 	if et, ok := s.tx.(EditTransactor); ok {
 		return et.InEditTx(ctx, fn)
 	}
@@ -141,7 +148,7 @@ func (s *Service) Edit(ctx context.Context, actor domain.Actor, id domain.ID, if
 		scan.check(next.Type, next.Prompt, next.Explanation, next.Payload)
 	}
 	var out View
-	err = s.inEditTx(ctx, func(r Repo, refs ImageRefs, onMajor MajorEditHandler) error {
+	err = s.inEditTx(ctx, actor.UserID, func(r Repo, refs ImageRefs, onMajor MajorEditHandler) error {
 		p, err := r.Get(ctx, actor.UserID, id)
 		if err != nil {
 			return notFound(err)
@@ -195,7 +202,7 @@ func (s *Service) Edit(ctx context.Context, actor domain.Actor, id domain.ID, if
 		if err != nil {
 			return err
 		}
-		if fields := images.unavailable(ready); len(fields) > 0 {
+		if fields, _ := images.unavailable(ready, maxListedRefs); len(fields) > 0 {
 			return platform.Validation("the problem is invalid", fields...)
 		}
 		if err := addImages(ctx, refs, actor.UserID, id, stored.Version, ids); err != nil {

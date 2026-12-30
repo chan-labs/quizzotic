@@ -50,7 +50,7 @@ func (s *Service) Archive(ctx context.Context, ownerID, id domain.ID, ifMatch st
 
 func (s *Service) transition(ctx context.Context, ownerID, id domain.ID, ifMatch string, to Status) (View, error) {
 	var out View
-	err := s.inEditTx(ctx, func(r Repo, _ ImageRefs, h MajorEditHandler) error {
+	err := s.inEditTx(ctx, ownerID, func(r Repo, _ ImageRefs, h MajorEditHandler) error {
 		p, v, err := currentIn(ctx, r, ownerID, id)
 		if err != nil {
 			return err
@@ -89,7 +89,7 @@ func (s *Service) transition(ctx context.Context, ownerID, id domain.ID, ifMatch
 func (s *Service) Delete(ctx context.Context, ownerID, id domain.ID, ifMatch string) (err error) {
 	ctx, end := platform.TraceMethod(ctx, "problems.Delete")
 	defer end(&err)
-	return s.inEditTx(ctx, func(r Repo, refs ImageRefs, h MajorEditHandler) error {
+	return s.inEditTx(ctx, ownerID, func(r Repo, refs ImageRefs, h MajorEditHandler) error {
 		p, v, err := currentIn(ctx, r, ownerID, id)
 		if err != nil {
 			return err

@@ -132,6 +132,10 @@ func insertVersion(ctx context.Context, q execer, v problems.Version) error {
 	return err
 }
 
+// LockOwner implements problems.Repo. SQLite write transactions already run
+// one at a time (_txlock=immediate).
+func (r problemRepo) LockOwner(context.Context, domain.ID) error { return nil }
+
 func (r problemRepo) Create(ctx context.Context, ownerID domain.ID, p problems.Problem, v problems.Version) error {
 	if p.OwnerID != ownerID {
 		return errors.New("problems: problem owner does not match owner id")

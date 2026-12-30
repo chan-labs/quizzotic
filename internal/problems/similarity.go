@@ -4,11 +4,9 @@ package problems
 
 import (
 	"encoding/json"
-	"slices"
+	"regexp"
 	"strings"
 	"unicode"
-
-	"github.com/chan-labs/quizzotic/internal/markdown"
 )
 
 // Tokens is a set of normalized words.
@@ -28,22 +26,22 @@ func Tokenize(s string) Tokens {
 	return set
 }
 
-// withoutImageIDs drops the destinations of the image: references of a
-// Markdown text, so that the duplicate check compares alt text and not IDs.
-// Text without such a reference is returned as it is.
+// imageRef matches an image: reference to an image ID, with the colon in any
+// of the spellings Markdown reads as one.
+var imageRef = regexp.MustCompile(`(?i)image(?::|\\:|&#0*58;|&#x0*3a;|&colon;)` +
+	`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+
+// withoutImageIDs drops image references from a Markdown text, so that the
+// duplicate check compares alt text and not IDs. It reads the text, not the
+// Markdown: parsing can cost the square of a text's size, and the duplicate
+// check reads every stored problem on each request. So one in a code block is
+// dropped too.
 func withoutImageIDs(s string) string {
-	var dests []string
-	for _, img := range markdown.Images(s) {
-		if _, ok := img.Reference(); ok {
-			dests = append(dests, img.RawDestination)
-		}
+	// Every ID has hyphens.
+	if !strings.Contains(s, "-") {
+		return s
 	}
-	// Longest first: one destination may start another.
-	slices.SortFunc(dests, func(a, b string) int { return len(b) - len(a) })
-	for _, d := range slices.Compact(dests) {
-		s = strings.ReplaceAll(s, d, " ")
-	}
-	return s
+	return imageRef.ReplaceAllString(s, " ")
 }
 
 // TokenizeAll is the token set of the union of texts.

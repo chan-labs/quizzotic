@@ -184,7 +184,7 @@ func (s *Service) Create(ctx context.Context, actor domain.Actor, in CreateInput
 		if err != nil {
 			return err
 		}
-		if fields := images.unavailable(ready); len(fields) > 0 {
+		if fields, _ := images.unavailable(ready, maxListedRefs); len(fields) > 0 {
 			return platform.Validation("the problem is invalid", fields...)
 		}
 		if err := r.Create(ctx, actor.UserID, p, v); err != nil {

@@ -74,6 +74,9 @@ func (s *Service) Similar(ctx context.Context, ownerID domain.ID, in SimilarInpu
 	}
 	found := make([]Similar, 0, len(rows))
 	for _, c := range rows {
+		if err := ctx.Err(); err != nil {
+			return SimilarResult{}, err
+		}
 		cand := TokenizeAll(similarityTexts(c.Version)...)
 		score := Jaccard(query, cand)
 		if score <= 0 || score < in.MinScore {

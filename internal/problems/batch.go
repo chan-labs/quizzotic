@@ -116,8 +116,12 @@ func (s *Service) CreateBatch(ctx context.Context, actor domain.Actor, items []B
 		if err != nil {
 			return err
 		}
+		// The limit on listed references is for the whole response.
+		left := maxListedRefs
 		for i := range items {
-			checked[i] = append(checked[i], images[i].unavailable(ready)...)
+			missing, listed := images[i].unavailable(ready, left)
+			left -= listed
+			checked[i] = append(checked[i], missing...)
 			for _, f := range checked[i] {
 				f.Field = fmt.Sprintf("items[%d].%s", i, f.Field)
 				fields = append(fields, f)

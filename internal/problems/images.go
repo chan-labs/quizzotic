@@ -5,6 +5,7 @@ package problems
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -31,12 +32,12 @@ type ImageRefs interface {
 // imageScan remembers the images of each text, so that a text is parsed once
 // and, where the caller can, before it opens a transaction: parsing hostile
 // Markdown is slow and SQLite has one writer.
-type imageScan map[string][]markdown.Image
+type imageScan map[string]markdown.Document
 
-func (s imageScan) images(text string) []markdown.Image {
+func (s imageScan) parse(text string) markdown.Document {
 	found, ok := s[text]
 	if !ok {
-		found = markdown.Images(text)
+		found = markdown.Parse(text)
 		s[text] = found
 	}
 	return found
@@ -69,16 +70,21 @@ func (s imageScan) check(typ, prompt, explanation string, payload json.RawMessag
 	}
 	seen := map[imageUse]bool{}
 	scan := func(field, text string) {
-		for _, img := range s.images(text) {
-			if typ == TypeCloze && field == "prompt" &&
-				(clozeMarker.MatchString(img.AltSource) || clozeMarker.MatchString(img.Alt)) {
-				add(field, "a {{blank_id}} marker cannot be inside an image's alt text")
+		doc := s.parse(text)
+		if typ == TypeCloze && field == "prompt" {
+			for _, alt := range doc.Alts {
+				if clozeMarker.MatchString(alt.Source) || clozeMarker.MatchString(alt.Text) {
+					add(field, "a {{blank_id}} marker cannot be inside an image's alt text")
+					break
+				}
 			}
-			ref, ok := img.Reference()
+		}
+		for _, d := range doc.Destinations {
+			ref, ok := d.Reference()
 			if !ok {
 				continue
 			}
-			if strings.TrimSpace(img.Alt) == "" {
+			if d.BlankAlt {
 				add(field, "an image: reference needs alt text")
 			}
 			id, err := domain.ParseID(ref)
@@ -118,24 +124,41 @@ func sortIDs(ids []domain.ID) []domain.ID {
 	return slices.Compact(ids)
 }
 
-// maxShownRef bounds how much of a reference an error repeats.
-const maxShownRef = 64
+// A 422 repeats at most maxShownRef characters of a reference and names at most
+// maxListedRefs of them, so it does not grow with what was sent.
+const (
+	maxShownRef   = 64
+	maxListedRefs = 20
+)
 
-// unavailable lists the references that are not in ready. An unknown image,
-// another user's and one that is not ready read the same.
-func (v versionImages) unavailable(ready map[domain.ID]bool) []platform.FieldError {
-	var out []platform.FieldError
+// unavailable lists up to limit of the references that are not in ready, then
+// says how many more there are. An unknown image, another user's and one that
+// is not ready read the same.
+func (v versionImages) unavailable(ready map[domain.ID]bool, limit int) (errs []platform.FieldError, listed int) {
+	more, moreField := 0, ""
 	for _, u := range v.uses {
 		if !u.id.IsNil() && ready[u.id] {
 			continue
 		}
-		ref := u.ref
-		if r := []rune(ref); len(r) > maxShownRef {
-			ref = string(r[:maxShownRef]) + "..."
+		if listed == limit {
+			if more == 0 {
+				moreField = u.field
+			}
+			more++
+			continue
 		}
-		out = append(out, platform.FieldError{Field: u.field, Detail: markdown.ImageScheme + ref + " is not one of your uploaded images"})
+		listed++
+		ref := u.ref
+		if len(ref) > maxShownRef {
+			ref = strings.ToValidUTF8(ref[:maxShownRef], "") + "..."
+		}
+		errs = append(errs, platform.FieldError{Field: u.field, Detail: markdown.ImageScheme + ref + " is not one of your uploaded images"})
 	}
-	return out
+	if more > 0 {
+		errs = append(errs, platform.FieldError{Field: moreField,
+			Detail: fmt.Sprintf("%d more image: references are not your uploaded images", more)})
+	}
+	return errs, listed
 }
 
 // lockImages locks ids, if there are any.
