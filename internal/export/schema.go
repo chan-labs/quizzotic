@@ -92,8 +92,9 @@ const byProblemOwner = `problem_id IN (SELECT id FROM problems WHERE owner_id = 
 //
 // Not exported, on purpose: cards, tag_mastery and mastery_snapshots (rebuilt
 // from the attempt log on import), and web_sessions, login_states and
-// idempotency_keys (ephemeral). Also not yet exported: images, whose rows
-// travel with their files.
+// idempotency_keys (ephemeral). Also not yet exported: images and image_refs,
+// whose rows travel with their files. A version's image: references are part of
+// its text, which is exported and imports as it is.
 var Tables = []Table{
 	{
 		Name: "users",

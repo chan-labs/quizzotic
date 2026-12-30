@@ -50,7 +50,7 @@ func (s *Service) Archive(ctx context.Context, ownerID, id domain.ID, ifMatch st
 
 func (s *Service) transition(ctx context.Context, ownerID, id domain.ID, ifMatch string, to Status) (View, error) {
 	var out View
-	err := s.inEditTx(ctx, func(r Repo, h MajorEditHandler) error {
+	err := s.inEditTx(ctx, func(r Repo, _ ImageRefs, h MajorEditHandler) error {
 		p, v, err := currentIn(ctx, r, ownerID, id)
 		if err != nil {
 			return err
@@ -84,11 +84,12 @@ func (s *Service) transition(ctx context.Context, ownerID, id domain.ID, ifMatch
 	return out, err
 }
 
-// Delete soft-deletes the problem from any status. Versions are kept.
+// Delete soft-deletes the problem from any status. Versions are kept; their
+// image references are released.
 func (s *Service) Delete(ctx context.Context, ownerID, id domain.ID, ifMatch string) (err error) {
 	ctx, end := platform.TraceMethod(ctx, "problems.Delete")
 	defer end(&err)
-	return s.inEditTx(ctx, func(r Repo, h MajorEditHandler) error {
+	return s.inEditTx(ctx, func(r Repo, refs ImageRefs, h MajorEditHandler) error {
 		p, v, err := currentIn(ctx, r, ownerID, id)
 		if err != nil {
 			return err
@@ -96,10 +97,14 @@ func (s *Service) Delete(ctx context.Context, ownerID, id domain.ID, ifMatch str
 		if err := platform.CheckIfMatch(ifMatch, newView(p, v).ETag()); err != nil {
 			return err
 		}
-		if err := r.SoftDelete(ctx, ownerID, id, s.clock.Now()); err != nil {
+		now := s.clock.Now()
+		if err := r.SoftDelete(ctx, ownerID, id, now); err != nil {
 			return notFound(err)
 		}
-		return retired(ctx, h, ownerID, id)
+		if err := retired(ctx, h, ownerID, id); err != nil {
+			return err
+		}
+		return refs.Release(ctx, ownerID, id, now)
 	})
 }
 

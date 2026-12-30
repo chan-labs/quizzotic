@@ -8,13 +8,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/yuin/goldmark"
+	"github.com/chan-labs/quizzotic/internal/markdown"
 )
-
-// md renders untrusted Markdown. Raw HTML is disabled (goldmark's default:
-// html.WithUnsafe is deliberately not set), so inline and block HTML is
-// replaced by a comment, and javascript:/data: link targets are dropped.
-var md = goldmark.New()
 
 // codeBlockOpen opens a code block, which scrolls in its own box, so it takes
 // focus to be scrolled from the keyboard and has a name to be announced by.
@@ -26,7 +21,7 @@ const codeBlockOpen = `<pre tabindex="0" role="group" aria-label="Code block">`
 // RenderMarkdown converts untrusted Markdown to HTML that is safe to embed.
 func RenderMarkdown(src string) template.HTML {
 	var buf bytes.Buffer
-	if err := md.Convert([]byte(src), &buf); err != nil {
+	if err := markdown.Convert([]byte(src), &buf); err != nil {
 		return template.HTML(template.HTMLEscapeString(src)) //nolint:gosec // G203: HTML-escaped source
 	}
 	// Source text is escaped, so "<pre>" is only goldmark's.

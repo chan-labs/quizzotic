@@ -63,14 +63,18 @@ func (s *Service) Similar(ctx context.Context, ownerID domain.ID, in SimilarInpu
 		limit = DefaultSimilarLimit
 	}
 
-	query := TokenizeAll(append([]string{in.Prompt}, in.Answers...)...)
+	texts := []string{withoutImageIDs(in.Prompt)}
+	for _, a := range in.Answers {
+		texts = append(texts, withoutImageIDs(a))
+	}
+	query := TokenizeAll(texts...)
 	rows, err := s.repo.ListCurrent(ctx, ownerID, ListFilter{})
 	if err != nil {
 		return SimilarResult{}, err
 	}
 	found := make([]Similar, 0, len(rows))
 	for _, c := range rows {
-		cand := TokenizeAll(append([]string{c.Version.Prompt}, AnswerTexts(c.Version.Type, c.Version.Payload)...)...)
+		cand := TokenizeAll(similarityTexts(c.Version)...)
 		score := Jaccard(query, cand)
 		if score <= 0 || score < in.MinScore {
 			continue

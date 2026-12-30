@@ -47,6 +47,23 @@ type Repo interface {
 	// MarkReady moves a pending image to ready and leaves a ready one as it
 	// is. A missing image or one being deleted is ErrNotFound.
 	MarkReady(ctx context.Context, ownerID, id domain.ID) error
+
+	// LockReady returns the owner's ready images among ids, ascending. Inside
+	// a transaction it locks their rows, in that order, until the transaction
+	// ends, so none can be marked deleting meanwhile.
+	LockReady(ctx context.Context, ownerID domain.ID, ids []domain.ID) ([]domain.ID, error)
+
+	// AddRefs records that the version uses each of the distinct images. An
+	// image or problem that is not the owner's is ErrNotFound.
+	AddRefs(ctx context.Context, ownerID, problemID domain.ID, version int, imageIDs []domain.ID) error
+
+	// Refs returns the references of the owner's problem, ordered by version
+	// and image.
+	Refs(ctx context.Context, ownerID, problemID domain.ID) ([]Ref, error)
+
+	// ReleaseRefs drops every reference of the owner's problem, locking the
+	// images first. Those left with no reference get at as UnreferencedSince.
+	ReleaseRefs(ctx context.Context, ownerID, problemID domain.ID, at time.Time) error
 }
 
 // Transactor runs fn in one store transaction.

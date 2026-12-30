@@ -4,8 +4,11 @@ package problems
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/chan-labs/quizzotic/internal/markdown"
 )
 
 // Tokens is a set of normalized words.
@@ -23,6 +26,24 @@ func Tokenize(s string) Tokens {
 		set[w] = struct{}{}
 	}
 	return set
+}
+
+// withoutImageIDs drops the destinations of the image: references of a
+// Markdown text, so that the duplicate check compares alt text and not IDs.
+// Text without such a reference is returned as it is.
+func withoutImageIDs(s string) string {
+	var dests []string
+	for _, img := range markdown.Images(s) {
+		if _, ok := img.Reference(); ok {
+			dests = append(dests, img.RawDestination)
+		}
+	}
+	// Longest first: one destination may start another.
+	slices.SortFunc(dests, func(a, b string) int { return len(b) - len(a) })
+	for _, d := range slices.Compact(dests) {
+		s = strings.ReplaceAll(s, d, " ")
+	}
+	return s
 }
 
 // TokenizeAll is the token set of the union of texts.
@@ -53,6 +74,18 @@ func Jaccard(a, b Tokens) float64 {
 		}
 	}
 	return float64(inter) / float64(len(a)+len(b)-inter)
+}
+
+// similarityTexts is what the duplicate check compares of a stored version.
+func similarityTexts(v Version) []string {
+	answers := AnswerTexts(v.Type, v.Payload)
+	// Only an open problem's answer is Markdown.
+	if v.Type == TypeOpen {
+		for i := range answers {
+			answers[i] = withoutImageIDs(answers[i])
+		}
+	}
+	return append([]string{withoutImageIDs(v.Prompt)}, answers...)
 }
 
 // AnswerTexts lists the answer-bearing strings of a stored payload: MCQ choice
