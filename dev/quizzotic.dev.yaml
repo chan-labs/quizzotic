@@ -26,6 +26,13 @@ auth:
         - id: "quizzotic-agent"
           kind: "agent"
           allowed_scopes: ["problems:read", "problems:write", "tags:read", "tags:write", "quizzes:read", "quizzes:write", "metrics:read"]
+# The dev bucket (Garage, or tools/devbucket without Docker). Fake values.
+images:
+  bucket: "quizzotic-dev"
+  endpoint: "http://127.0.0.1:8098"
+  region: "garage"
+  access_key_id: "GK00000000000000000000000000000000"
+  secret_access_key: "0000000000000000000000000000000000000000000000000000000000000000"
 logging:
   level: "info"
   format: "text"

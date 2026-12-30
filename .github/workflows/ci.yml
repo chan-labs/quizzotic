@@ -95,6 +95,52 @@ jobs:
         env:
           QUIZZOTIC_REQUIRE_NODE: "1"
         run: mise run test
+      # The bucket client against a real Garage, twice: the one `mise run dev`
+      # starts, then the compose example's with its own setup.
+      # QUIZZOTIC_REQUIRE_BUCKET makes a missing bucket fail instead of skip.
+      - name: bucket tests against the dev Garage
+        env:
+          QUIZZOTIC_REQUIRE_BUCKET: "1"
+          QUIZZOTIC_DEV_BUCKET: docker
+          QUIZZOTIC_TEST_BUCKET_ENDPOINT: http://127.0.0.1:8098
+          QUIZZOTIC_TEST_BUCKET_REGION: garage
+          QUIZZOTIC_TEST_BUCKET_NAME: quizzotic-dev
+          QUIZZOTIC_TEST_BUCKET_ACCESS_KEY_ID: GK00000000000000000000000000000000
+          QUIZZOTIC_TEST_BUCKET_SECRET_ACCESS_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+        run: |
+          dev/dev.sh bucket > "$RUNNER_TEMP/garage.log" 2>&1 &
+          trap 'cat "$RUNNER_TEMP/garage.log"; docker rm -f quizzotic-dev-bucket-8098' EXIT
+          go test -race -count=1 -v -run 'TestLiveBucket' ./internal/bucket
+      - name: bucket tests against the compose example's Garage
+        run: |
+          cp deploy/.env.example deploy/.env
+          {
+            echo "GARAGE_ACCESS_KEY_ID=GK$(openssl rand -hex 16)"
+            echo "GARAGE_SECRET_ACCESS_KEY=$(openssl rand -hex 32)"
+            echo "GARAGE_RPC_SECRET=$(openssl rand -hex 32)"
+          } >> deploy/.env
+          compose() { docker compose -f deploy/docker-compose.yaml "$@"; }
+          trap 'compose logs garage; compose down -v' EXIT
+          compose up -d --wait garage
+          CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/bucket.test" ./internal/bucket
+          # Garage publishes no port, so the tests join the compose network.
+          set -a && . deploy/.env && set +a
+          live() {
+            docker run --rm --network quizzotic_default -v "$RUNNER_TEMP/bucket.test:/bucket.test:ro" \
+              -e QUIZZOTIC_REQUIRE_BUCKET=1 \
+              -e QUIZZOTIC_TEST_BUCKET_ENDPOINT=http://garage:3900 \
+              -e QUIZZOTIC_TEST_BUCKET_REGION=garage \
+              -e QUIZZOTIC_TEST_BUCKET_NAME=quizzotic \
+              -e QUIZZOTIC_TEST_BUCKET_ACCESS_KEY_ID="$GARAGE_ACCESS_KEY_ID" \
+              -e QUIZZOTIC_TEST_BUCKET_SECRET_ACCESS_KEY="$GARAGE_SECRET_ACCESS_KEY" \
+              -e QUIZZOTIC_TEST_BUCKET_PERSIST="$1" \
+              busybox:1.37 /bucket.test -test.v -test.run "$2"
+          }
+          live "" TestLiveBucket
+          live write TestLivePersistence
+          # A recreated container finds its layout, key, bucket and objects.
+          compose up -d --wait --force-recreate garage
+          live read TestLivePersistence
 
   test-postgres:
     name: test (postgres)

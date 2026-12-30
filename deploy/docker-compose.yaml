@@ -1,4 +1,4 @@
-# Quizzotic + Pocket ID example. See deploy/README.md.
+# Quizzotic + Pocket ID + Garage (image bucket) example. See deploy/README.md.
 #
 #   cp .env.example .env     # then edit it
 #   docker compose up -d
@@ -44,6 +44,28 @@ services:
       retries: 3
       start_period: 15s
 
+  # The S3-compatible bucket for uploaded images. It publishes no port: only
+  # this compose network reaches it. --default-bucket creates the key and the
+  # bucket on first start, so there are no manual steps.
+  garage:
+    image: dxflrs/garage:v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013
+    restart: unless-stopped
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?set GARAGE_RPC_SECRET in .env}
+      GARAGE_DEFAULT_ACCESS_KEY: ${GARAGE_ACCESS_KEY_ID:?set GARAGE_ACCESS_KEY_ID in .env}
+      GARAGE_DEFAULT_SECRET_KEY: ${GARAGE_SECRET_ACCESS_KEY:?set GARAGE_SECRET_ACCESS_KEY in .env}
+      GARAGE_DEFAULT_BUCKET: quizzotic
+    volumes:
+      - ./garage.toml:/etc/garage.toml:ro
+      - garage-data:/var/lib/garage
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
   # Named volumes are created root-owned; the Quizzotic image runs as uid 65532.
   quizzotic-data-init:
     image: busybox:1.37
@@ -60,10 +82,18 @@ services:
         condition: service_completed_successfully
       pocket-id:
         condition: service_healthy
+      # Started, not healthy: a bucket outage must not stop reviews.
+      garage:
+        condition: service_started
     environment:
       QUIZZOTIC_SERVER_PUBLIC_URL: ${URL_SCHEME:-https}://${QUIZZOTIC_HOST}
       QUIZZOTIC_AUTH_ISSUERS_0_ISSUER: ${URL_SCHEME:-https}://${POCKET_ID_HOST}
       QUIZZOTIC_AUTH_ISSUERS_0_CLIENTS_0_SECRET: ${QUIZZOTIC_WEB_CLIENT_SECRET:-}
+      QUIZZOTIC_IMAGES_BUCKET: quizzotic
+      QUIZZOTIC_IMAGES_ENDPOINT: http://garage:3900
+      QUIZZOTIC_IMAGES_REGION: garage
+      QUIZZOTIC_IMAGES_ACCESS_KEY_ID: ${GARAGE_ACCESS_KEY_ID}
+      QUIZZOTIC_IMAGES_SECRET_ACCESS_KEY: ${GARAGE_SECRET_ACCESS_KEY}
     volumes:
       - ./quizzotic.yaml:/etc/quizzotic/quizzotic.yaml:ro
       - quizzotic-data:/data
@@ -89,3 +119,4 @@ volumes:
   caddy-data:
   pocket-id-data:
   quizzotic-data:
+  garage-data:

@@ -71,19 +71,23 @@ run = "go test ./internal/cli ./internal/mcp ./cmd/quizzotic -run Golden -update
 # Local dev stack: fake OIDC issuer (needs Docker) + server + seed data. DEV ONLY.
 # Ports: QUIZZOTIC_DEV_PORT (8089), QUIZZOTIC_DEV_ISSUER_PORT (8099).
 [tasks.dev]
-description = "Run the fake OIDC issuer and the server together, seeded (Ctrl-C stops both)"
+description = "Run the fake OIDC issuer, the image bucket and the server together, seeded (Ctrl-C stops all)"
 run = "dev/dev.sh all"
 
 [tasks.dev-issuer]
 description = "Run only the fake OIDC issuer (mock-oauth2-server in Docker, else tools/devissuer)"
 run = "dev/dev.sh issuer"
 
+[tasks.dev-bucket]
+description = "Run only the dev image bucket (Garage in Docker, else tools/devbucket)"
+run = "dev/dev.sh bucket"
+
 [tasks.dev-server]
 description = "Run only the dev server (needs dev-issuer running)"
 run = "dev/dev.sh server"
 
 [tasks.dev-reset]
-description = "Delete the dev databases (.dev/quizzotic*.db)"
+description = "Delete the dev databases (.dev/quizzotic*.db) and bucket files"
 run = "dev/dev.sh reset"
 
 # Local trace viewer (Grafana + Tempo, needs Docker). DEV ONLY.
