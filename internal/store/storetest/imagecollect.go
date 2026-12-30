@@ -3,16 +3,20 @@
 package storetest
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/chan-labs/quizzotic/internal/auth"
 	"github.com/chan-labs/quizzotic/internal/bucket"
 	"github.com/chan-labs/quizzotic/internal/domain"
 	"github.com/chan-labs/quizzotic/internal/images"
@@ -490,6 +494,212 @@ func runImageCollect(t *testing.T, newStore NewStore) {
 		f.kept(t, "an image with no bucket configured", img)
 	})
 
+	t.Run("a NUL before the image does not hide it", func(t *testing.T) {
+		f := newCollectFixture(t, newStore)
+		img := f.upload(t, f.ada, 1)
+		id, actor := f.ids.New(), domain.Actor{Kind: domain.ActorHuman, UserID: f.ada}
+		err := f.s.Problems().Create(ctx, f.ada,
+			problems.Problem{ID: id, OwnerID: f.ada, Status: problems.StatusDraft, CurrentVersion: 1,
+				CreatedBy: actor, CreatedAt: t0, UpdatedAt: t0},
+			problems.Version{ProblemID: id, Version: 1, Type: problems.TypeMCQ, Prompt: "x\x00 " + shows(img),
+				Payload: json.RawMessage(`{}`), ChangeKind: problems.ChangeMajor, CreatedBy: actor, CreatedAt: t0})
+		if err != nil {
+			t.Skipf("this database does not store NUL: %v", err)
+		}
+		f.clock.Advance(images.UnreferencedGrace)
+		f.collect(t)
+		f.kept(t, "an image shown after a NUL", img)
+	})
+
+	t.Run("an owner whose text changed during the read is left for later", func(t *testing.T) {
+		f := newCollectFixture(t, newStore)
+		shown, unused := f.upload(t, f.ada, 1), f.upload(t, f.ada, 2)
+		gone := f.unrecorded(t, f.ada, problems.TypeMCQ, "no image ![x](y)", "", `{}`)
+		for _, c := range []struct {
+			name   string
+			change func()
+		}{
+			// Written without its reference, between the read and the lock.
+			{"a new version", func() { f.unrecorded(t, f.ada, problems.TypeMCQ, shows(shown), "", `{}`) }},
+			{"a deletion", func() {
+				if err := f.s.Problems().SoftDelete(ctx, f.ada, gone, t0); err != nil {
+					t.Fatal(err)
+				}
+			}},
+		} {
+			name, change := c.name, c.change
+			f.clock.Advance(images.UnreferencedGrace)
+			hook := &hookStore{Store: f.s, before: change}
+			c := images.NewCollector(store.ImageCollection(hook), f.bucket, f.clock, slog.New(slog.DiscardHandler))
+			if stats, err := c.Collect(ctx); err != nil || stats.Marked != 0 || stats.Recorded != 0 {
+				t.Fatalf("%s: stats = %+v, %v; want nothing marked", name, stats, err)
+			}
+			f.kept(t, name, unused)
+		}
+		f.collect(t)
+		f.kept(t, "the image the new version shows", shown)
+		f.gone(t, "the unused image", unused)
+	})
+
+	t.Run("the write transaction is short with many versions", func(t *testing.T) {
+		f := newCollectFixture(t, newStore)
+		img := f.upload(t, f.ada, 1)
+		const versions = 6000
+		actor := domain.Actor{Kind: domain.ActorHuman, UserID: f.ada}
+		payload := json.RawMessage(`{"reference_answer":"` + strings.Repeat("word ", 200) + `"}`)
+		err := f.s.WithTx(ctx, func(tx store.Store) error {
+			for range versions {
+				id := f.ids.New()
+				if err := tx.Problems().Create(ctx, f.ada,
+					problems.Problem{ID: id, OwnerID: f.ada, Status: problems.StatusDraft, CurrentVersion: 1,
+						CreatedBy: actor, CreatedAt: t0, UpdatedAt: t0},
+					problems.Version{ProblemID: id, Version: 1, Type: problems.TypeOpen, Prompt: "q", Payload: payload,
+						ChangeKind: problems.ChangeMajor, CreatedBy: actor, CreatedAt: t0}); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.clock.Advance(images.UnreferencedGrace)
+		hook := &hookStore{Store: f.s}
+		c := images.NewCollector(store.ImageCollection(hook), f.bucket, f.clock, slog.New(slog.DiscardHandler))
+		start := time.Now()
+		if _, err := c.Collect(ctx); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("whole run: %v", time.Since(start))
+		f.gone(t, "the unused image", img)
+		// Far above what it takes, for a slow machine; reading every version
+		// again under the lock takes longer.
+		t.Logf("longest write transaction: %v", hook.longest)
+		if hook.longest > time.Second {
+			t.Errorf("the write transaction was held for %v", hook.longest)
+		}
+	})
+
+	t.Run("an unreadable version names its owner and problem", func(t *testing.T) {
+		f := newCollectFixture(t, newStore)
+		f.upload(t, f.ada, 1)
+		bad := f.unrecorded(t, f.ada, problems.TypeOpen, "q", "", `{"reference_answer":5}`)
+		f.clock.Advance(images.UnreferencedGrace)
+		var logs bytes.Buffer
+		c := images.NewCollector(store.ImageCollection(f.s), f.bucket, f.clock, slog.New(slog.NewTextHandler(&logs, nil)))
+		if _, err := c.Collect(ctx); err == nil {
+			t.Fatal("no error")
+		}
+		for _, id := range []domain.ID{f.ada, bad} {
+			if !strings.Contains(logs.String(), id.String()) {
+				t.Errorf("%s is not in the log:\n%s", id, logs.String())
+			}
+		}
+	})
+
+	t.Run("a panic stops neither other owners nor later runs", func(t *testing.T) {
+		f := newCollectFixture(t, newStore)
+		mine, theirs := f.upload(t, f.ada, 1), f.upload(t, f.bob, 2)
+		f.clock.Advance(images.UnreferencedGrace)
+		var logs bytes.Buffer
+		// The first owner's transaction panics.
+		var panicked bool
+		hook := &hookStore{Store: f.s, before: func() {
+			if !panicked {
+				panicked = true
+				panic("boom")
+			}
+		}}
+		c := images.NewCollector(store.ImageCollection(hook), f.bucket, f.clock, slog.New(slog.NewTextHandler(&logs, nil)))
+		stats, err := c.Collect(ctx)
+		if err == nil || stats.FailedOwners != 1 {
+			t.Fatalf("stats = %+v, %v; want one failed owner", stats, err)
+		}
+		f.kept(t, "the image of the owner that panicked", mine)
+		f.gone(t, "another owner's image", theirs)
+		for _, want := range []string{"image collection panic", "boom", f.ada.String()} {
+			if !strings.Contains(logs.String(), want) {
+				t.Errorf("%q is not in the log:\n%s", want, logs.String())
+			}
+		}
+		if _, err := c.Collect(ctx); err != nil {
+			t.Fatal(err)
+		}
+		f.gone(t, "the image, on the next run", mine)
+
+		// A delete that panics is that image's failure.
+		bad, good := f.upload(t, f.ada, 3), f.upload(t, f.ada, 4)
+		f.bucket.del = func(key string) error {
+			if key == bad.Key() {
+				panic("boom")
+			}
+			return nil
+		}
+		f.clock.Advance(images.UnreferencedGrace)
+		stats, err = c.Collect(ctx)
+		if err == nil || stats.Failed != 1 || stats.Deleted != 1 {
+			t.Fatalf("stats = %+v, %v; want one failed image", stats, err)
+		}
+		f.gone(t, "the other image", good)
+		f.bucket.del = nil
+		f.collect(t)
+		f.gone(t, "the retried image", bad)
+	})
+
+	t.Run("Run goes on after a panic outside any owner", func(t *testing.T) {
+		f := newCollectFixture(t, newStore)
+		img := f.upload(t, f.ada, 1)
+		f.clock.Advance(images.UnreferencedGrace)
+		hook := &hookStore{Store: f.s}
+		var calls atomic.Int32
+		hook.users = func() {
+			if calls.Add(1) == 1 {
+				panic("boom")
+			}
+		}
+		c := images.NewCollector(store.ImageCollection(hook), f.bucket, f.clock, slog.New(slog.DiscardHandler))
+		run, stop := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			c.Run(run, time.Millisecond)
+		}()
+		defer func() {
+			stop()
+			<-done
+		}()
+		for deadline := time.Now().Add(30 * time.Second); f.bucket.has(img.Key()); time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal("collection ended with the panic")
+			}
+		}
+	})
+
+	t.Run("missing references are recorded a limited number at a time", func(t *testing.T) {
+		f := newCollectFixture(t, newStore)
+		first, second := f.upload(t, f.ada, 1), f.upload(t, f.ada, 2)
+		err := f.s.WithTx(ctx, func(tx store.Store) error {
+			g := *f
+			g.s = tx
+			for range 501 {
+				g.unrecorded(t, f.ada, problems.TypeMCQ, shows(first), "", `{}`)
+			}
+			g.unrecorded(t, f.ada, problems.TypeMCQ, shows(second), "", `{}`)
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.clock.Advance(images.UnreferencedGrace)
+		if got := f.collect(t); got.Recorded != 500 || got.Marked != 0 {
+			t.Errorf("first run: %+v", got)
+		}
+		if got := f.collect(t); got.Recorded != 1 || got.Marked != 0 {
+			t.Errorf("second run: %+v", got)
+		}
+		f.kept(t, "images that problems show", first, second)
+	})
+
 	// Every round starts collection together with what it races against. These
 	// run off the test's goroutine, so they report with t.Error.
 	collect := func(t *testing.T, c *images.Collector) {
@@ -579,6 +789,36 @@ func runImageCollect(t *testing.T, newStore NewStore) {
 			f.gone(t, "an unused image", imgs...)
 		}
 	})
+}
+
+// hookStore runs before ahead of each write transaction and times the longest.
+type hookStore struct {
+	store.Store
+	before  func()
+	users   func()
+	longest time.Duration
+}
+
+func (s *hookStore) Users() auth.UserRepo {
+	if s.users != nil {
+		s.users()
+	}
+	return s.Store.Users()
+}
+
+func (s *hookStore) WithTx(ctx context.Context, fn func(store.Store) error) error {
+	if s.before != nil {
+		s.before()
+	}
+	var held time.Duration
+	err := s.Store.WithTx(ctx, func(tx store.Store) error {
+		// From inside, so that waiting for the writer is not counted.
+		start := time.Now()
+		defer func() { held = time.Since(start) }()
+		return fn(tx)
+	})
+	s.longest = max(s.longest, held)
+	return err
 }
 
 func second(_ problems.View, err error) error { return err }

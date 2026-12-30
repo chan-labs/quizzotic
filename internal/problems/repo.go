@@ -99,6 +99,10 @@ type Repo interface {
 	// version, after the version (afterID, afterVersion).
 	ListImageTexts(ctx context.Context, ownerID, afterID domain.ID, afterVersion, limit int) ([]VersionText, error)
 
+	// CountVersions returns how many versions the owner's problems have,
+	// deleted ones included, and how many of those belong to deleted problems.
+	CountVersions(ctx context.Context, ownerID domain.ID) (versions, deleted int, err error)
+
 	// List returns the owner's problems ordered by ID.
 	List(ctx context.Context, ownerID domain.ID, f ListFilter) ([]Problem, error)
 

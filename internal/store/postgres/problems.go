@@ -261,14 +261,21 @@ func prefixed(prefix, cols string) string {
 	return strings.Join(parts, ", ")
 }
 
+func (r problemRepo) CountVersions(ctx context.Context, ownerID domain.ID) (versions, deleted int, err error) {
+	err = r.q.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(p.deleted_at)
+		FROM problems p JOIN problem_versions v ON v.problem_id = p.id
+		WHERE p.owner_id = ?`, ownerID.String()).Scan(&versions, &deleted)
+	return versions, deleted, err
+}
+
 func (r problemRepo) ListImageTexts(ctx context.Context, ownerID, afterID domain.ID, afterVersion, limit int) ([]problems.VersionText, error) {
 	rows, err := r.q.QueryContext(ctx, `SELECT v.problem_id, v.version, v.type, v.prompt, v.explanation, v.payload
-		FROM problem_versions v JOIN problems p ON p.id = v.problem_id
+		FROM problems p JOIN problem_versions v ON v.problem_id = p.id
 		WHERE p.owner_id = ? AND p.deleted_at IS NULL
-		AND (v.type = ? OR v.prompt LIKE '%![%' OR v.explanation LIKE '%![%')
-		AND (v.problem_id, v.version) > (?, ?)
-		ORDER BY v.problem_id, v.version LIMIT ?`,
-		ownerID.String(), problems.TypeOpen, afterID.String(), afterVersion, limit)
+		AND p.id >= ? AND (p.id > ? OR v.version > ?)
+		AND (v.type = ? OR strpos(v.prompt, '![') > 0 OR strpos(v.explanation, '![') > 0)
+		ORDER BY p.id, v.version LIMIT ?`,
+		ownerID.String(), afterID.String(), afterID.String(), afterVersion, problems.TypeOpen, limit)
 	if err != nil {
 		return nil, err
 	}

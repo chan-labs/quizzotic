@@ -252,32 +252,34 @@ func (a imageCollection) Owners(ctx context.Context, after domain.ID, limit int)
 }
 
 func (a imageCollection) Owner(ownerID domain.ID) images.OwnerStore {
-	return imageOwner{a.s, ownerID, problems.ImageCache{}}
+	return imageOwner{a.s, ownerID}
 }
 
 type imageOwner struct {
 	s       Store
 	ownerID domain.ID
-	cache   problems.ImageCache
 }
 
 func (a imageOwner) Images() images.Repo { return a.s.Images() }
 
-func (a imageOwner) Shown(ctx context.Context, ids []domain.ID) ([]images.Ref, error) {
-	return a.shown(ctx, a.s, ids)
+func (a imageOwner) Revision(ctx context.Context) (images.TextRevision, error) {
+	return a.revision(ctx, a.s)
 }
 
-func (a imageOwner) InTx(ctx context.Context, fn func(images.Repo, images.ShownFunc) error) error {
+func (a imageOwner) revision(ctx context.Context, s Store) (images.TextRevision, error) {
+	versions, deleted, err := s.Problems().CountVersions(ctx, a.ownerID)
+	return images.TextRevision{Versions: versions, Deleted: deleted}, err
+}
+
+func (a imageOwner) InTx(ctx context.Context, fn func(images.Repo, images.RevisionFunc) error) error {
 	return run(ctx, a.s, func(tx Store) error {
-		return fn(tx.Images(), func(ctx context.Context, ids []domain.ID) ([]images.Ref, error) {
-			return a.shown(ctx, tx, ids)
-		})
+		return fn(tx.Images(), func(ctx context.Context) (images.TextRevision, error) { return a.revision(ctx, tx) })
 	})
 }
 
-func (a imageOwner) shown(ctx context.Context, s Store, ids []domain.ID) ([]images.Ref, error) {
+func (a imageOwner) Shown(ctx context.Context, ids []domain.ID) ([]images.Ref, error) {
 	var out []images.Ref
-	err := problems.ShownImages(ctx, s.Problems(), a.ownerID, ids, a.cache,
+	err := problems.ShownImages(ctx, a.s.Problems(), a.ownerID, ids,
 		func(problemID domain.ID, version int, imageID domain.ID) {
 			out = append(out, images.Ref{ImageID: imageID, ProblemID: problemID, Version: version})
 		})
