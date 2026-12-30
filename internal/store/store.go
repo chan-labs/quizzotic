@@ -129,9 +129,12 @@ func ProblemsTx(s Store) problems.Transactor { return problemsTx{s} }
 
 type problemsTx struct{ s Store }
 
-func (a problemsTx) InTx(ctx context.Context, fn func(problems.Repo) error) error {
-	return run(ctx, a.s, func(tx Store) error { return fn(tx.Problems()) })
+func (a problemsTx) InTx(ctx context.Context, fn func(problems.Repo, problems.ImageRefs) error) error {
+	return run(ctx, a.s, func(tx Store) error { return fn(tx.Problems(), imageRefs(tx)) })
 }
+
+// imageRefs is what a problem write records its images through, bound to tx.
+func imageRefs(tx Store) problems.ImageRefs { return images.NewReferences(tx.Images()) }
 
 // ProblemsEditTx is ProblemsTx whose edits also supply the major-edit handler
 // bound to the edit's own transaction (problems.EditTransactor), so a major
@@ -146,8 +149,8 @@ type problemsEditTx struct {
 	majorEdit func(tx Store) problems.MajorEditHandler
 }
 
-func (a problemsEditTx) InEditTx(ctx context.Context, fn func(problems.Repo, problems.MajorEditHandler) error) error {
-	return run(ctx, a.s, func(tx Store) error { return fn(tx.Problems(), a.majorEdit(tx)) })
+func (a problemsEditTx) InEditTx(ctx context.Context, fn func(problems.Repo, problems.ImageRefs, problems.MajorEditHandler) error) error {
+	return run(ctx, a.s, func(tx Store) error { return fn(tx.Problems(), imageRefs(tx), a.majorEdit(tx)) })
 }
 
 // AttemptsTx adapts a Store to attempts.Transactor.
@@ -187,7 +190,7 @@ type problemsBatchTx struct {
 
 func (a problemsBatchTx) InBatchTx(ctx context.Context, fn func(problems.BatchScope) error) error {
 	return run(ctx, a.s, func(tx Store) error {
-		sc := problems.BatchScope{Problems: tx.Problems(), Tags: tags.NewBinder(tx.Tags())}
+		sc := problems.BatchScope{Problems: tx.Problems(), Tags: tags.NewBinder(tx.Tags()), Images: imageRefs(tx)}
 		if a.m != nil {
 			sc.Created = a.m.Projector(tx).UpdateProblem
 		}

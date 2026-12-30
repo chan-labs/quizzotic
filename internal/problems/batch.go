@@ -28,10 +28,11 @@ type TagBinder interface {
 	SetProblemTags(ctx context.Context, ownerID, problemID domain.ID, tagIDs []domain.ID) error
 }
 
-// BatchScope is the pair of transaction-bound repositories a batch needs.
+// BatchScope is what a batch needs, bound to its transaction.
 type BatchScope struct {
 	Problems Repo
 	Tags     TagBinder
+	Images   ImageRefs
 	// Created, when set, is told inside the transaction of each problem the
 	// batch created, after its tags are attached, so the mastery of those
 	// tags is current when the batch commits.
@@ -76,6 +77,20 @@ func (s *Service) CreateBatch(ctx context.Context, actor domain.Actor, items []B
 			platform.FieldError{Field: "items", Detail: fmt.Sprintf("at most %d items per batch, got %d", MaxBatch, n)})
 	}
 
+	// Check, and parse the Markdown, before the transaction.
+	var (
+		checked = make([][]platform.FieldError, len(items))
+		images  = make([]versionImages, len(items))
+		scan    = imageScan{}
+		allIDs  []domain.ID
+	)
+	for i, it := range items {
+		images[i] = scan.check(it.Type, it.Prompt, it.Explanation, it.Payload)
+		checked[i] = append(validateCreate(it.CreateInput), images[i].errs...)
+		allIDs = append(allIDs, images[i].ids()...)
+	}
+	allIDs = sortIDs(allIDs)
+
 	var out []View
 	err = s.batch.InBatchTx(ctx, func(sc BatchScope) error {
 		var (
@@ -83,7 +98,7 @@ func (s *Service) CreateBatch(ctx context.Context, actor domain.Actor, items []B
 			tagIDs = make([][]domain.ID, len(items))
 		)
 		for i, it := range items {
-			bad := validateCreate(it.CreateInput)
+			bad := checked[i]
 			if len(it.Tags) > maxTagsPerProblem {
 				bad = append(bad, platform.FieldError{Field: "tags",
 					Detail: fmt.Sprintf("at most %d tags per problem", maxTagsPerProblem)})
@@ -95,7 +110,19 @@ func (s *Service) CreateBatch(ctx context.Context, actor domain.Actor, items []B
 				bad = append(bad, tagErrs...)
 				tagIDs[i] = ids
 			}
-			for _, f := range bad {
+			checked[i] = bad
+		}
+		ready, err := lockImages(ctx, sc.Images, actor.UserID, allIDs)
+		if err != nil {
+			return err
+		}
+		// The limit on listed references is for the whole response.
+		left := maxListedRefs
+		for i := range items {
+			missing, listed := images[i].unavailable(ready, left)
+			left -= listed
+			checked[i] = append(checked[i], missing...)
+			for _, f := range checked[i] {
 				f.Field = fmt.Sprintf("items[%d].%s", i, f.Field)
 				fields = append(fields, f)
 			}
@@ -110,6 +137,9 @@ func (s *Service) CreateBatch(ctx context.Context, actor domain.Actor, items []B
 				return err
 			}
 			if err := sc.Problems.Create(ctx, actor.UserID, p, v); err != nil {
+				return err
+			}
+			if err := addImages(ctx, sc.Images, actor.UserID, p.ID, v.Version, images[i].ids()); err != nil {
 				return err
 			}
 			if len(tagIDs[i]) > 0 {

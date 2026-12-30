@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/chan-labs/quizzotic/internal/domain"
+	"github.com/chan-labs/quizzotic/internal/images"
 	"github.com/chan-labs/quizzotic/internal/platform"
 	"github.com/chan-labs/quizzotic/internal/problems"
 	"github.com/chan-labs/quizzotic/internal/store"
@@ -37,8 +38,8 @@ type failingTx struct {
 func (f failingTx) InBatchTx(ctx context.Context, fn func(problems.BatchScope) error) error {
 	return f.st.WithTx(ctx, func(tx store.Store) error {
 		return fn(problems.BatchScope{
-			Problems: tx.Problems(),
-			Tags:     &failingBinder{TagBinder: tags.NewBinder(tx.Tags()), failOn: f.failOn},
+			Problems: tx.Problems(), Images: images.NewReferences(tx.Images()),
+			Tags: &failingBinder{TagBinder: tags.NewBinder(tx.Tags()), failOn: f.failOn},
 		})
 	})
 }

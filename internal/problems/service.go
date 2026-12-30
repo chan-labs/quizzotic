@@ -20,7 +20,7 @@ import (
 // Transactor runs fn atomically with transaction-bound repositories.
 // store.ProblemsTx adapts a store.Store to it.
 type Transactor interface {
-	InTx(ctx context.Context, fn func(Repo) error) error
+	InTx(ctx context.Context, fn func(Repo, ImageRefs) error) error
 }
 
 // TagResolver resolves a tag reference for list filtering. The tags service
@@ -170,14 +170,28 @@ func (s *Service) Create(ctx context.Context, actor domain.Actor, in CreateInput
 	if err := checkCreateActor(actor); err != nil {
 		return View{}, err
 	}
-	if fields := validateCreate(in); len(fields) > 0 {
+	images := imageScan{}.check(in.Type, in.Prompt, in.Explanation, in.Payload)
+	if fields := append(validateCreate(in), images.errs...); len(fields) > 0 {
 		return View{}, platform.Validation("the problem is invalid", fields...)
 	}
 	p, v, err := s.newProblem(actor, in)
 	if err != nil {
 		return View{}, err
 	}
-	err = s.tx.InTx(ctx, func(r Repo) error { return r.Create(ctx, actor.UserID, p, v) })
+	err = s.tx.InTx(ctx, func(r Repo, refs ImageRefs) error {
+		ids := images.ids()
+		ready, err := lockImages(ctx, refs, actor.UserID, ids)
+		if err != nil {
+			return err
+		}
+		if fields, _ := images.unavailable(ready, maxListedRefs); len(fields) > 0 {
+			return platform.Validation("the problem is invalid", fields...)
+		}
+		if err := r.Create(ctx, actor.UserID, p, v); err != nil {
+			return err
+		}
+		return addImages(ctx, refs, actor.UserID, p.ID, v.Version, ids)
+	})
 	if err != nil {
 		return View{}, err
 	}

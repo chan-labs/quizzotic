@@ -72,15 +72,22 @@ func (noopMajorEdit) ProblemMajorEdit(context.Context, MajorEdit) error { return
 // the one set with WithMajorEditHandler is not.
 type EditTransactor interface {
 	Transactor
-	InEditTx(ctx context.Context, fn func(r Repo, onMajor MajorEditHandler) error) error
+	InEditTx(ctx context.Context, fn func(r Repo, refs ImageRefs, onMajor MajorEditHandler) error) error
 }
 
-// inEditTx runs fn in a transaction with the major-edit handler for it.
-func (s *Service) inEditTx(ctx context.Context, fn func(Repo, MajorEditHandler) error) error {
+// inEditTx runs fn in a transaction that holds the owner's lock, with the
+// major-edit handler for it.
+func (s *Service) inEditTx(ctx context.Context, ownerID domain.ID, do func(Repo, ImageRefs, MajorEditHandler) error) error {
+	fn := func(r Repo, refs ImageRefs, h MajorEditHandler) error {
+		if err := r.LockOwner(ctx, ownerID); err != nil {
+			return err
+		}
+		return do(r, refs, h)
+	}
 	if et, ok := s.tx.(EditTransactor); ok {
 		return et.InEditTx(ctx, fn)
 	}
-	return s.tx.InTx(ctx, func(r Repo) error { return fn(r, s.onMajor) })
+	return s.tx.InTx(ctx, func(r Repo, refs ImageRefs) error { return fn(r, refs, s.onMajor) })
 }
 
 // WithMajorEditHandler sets who is told about major edits.
@@ -133,8 +140,15 @@ func (s *Service) Edit(ctx context.Context, actor domain.Actor, id domain.ID, if
 		return View{}, platform.Validation("the edit is invalid",
 			platform.FieldError{Field: "body", Detail: "change at least one of type, prompt, payload, explanation, source"})
 	}
+	// Parse the Markdown of the version to be written before the transaction.
+	// A failure here is reported by the transaction, which looks again.
+	scan := imageScan{}
+	if _, cur, err := s.current(ctx, actor.UserID, id); err == nil {
+		next := merge(cur, in)
+		scan.check(next.Type, next.Prompt, next.Explanation, next.Payload)
+	}
 	var out View
-	err = s.inEditTx(ctx, func(r Repo, onMajor MajorEditHandler) error {
+	err = s.inEditTx(ctx, actor.UserID, func(r Repo, refs ImageRefs, onMajor MajorEditHandler) error {
 		p, err := r.Get(ctx, actor.UserID, id)
 		if err != nil {
 			return notFound(err)
@@ -147,21 +161,8 @@ func (s *Service) Edit(ctx context.Context, actor domain.Actor, id domain.ID, if
 			return err
 		}
 
-		next := Version{ProblemID: id, Type: cur.Type, Prompt: cur.Prompt, Payload: cur.Payload,
-			Explanation: cur.Explanation, Source: cur.Source, ChangeKind: in.ChangeKind,
-			CreatedBy: actor, CreatedAt: s.clock.Now()}
-		if in.Type != nil {
-			next.Type = *in.Type
-		}
-		if in.Prompt != nil {
-			next.Prompt = *in.Prompt
-		}
-		if in.Explanation != nil {
-			next.Explanation = *in.Explanation
-		}
-		if in.Source != nil {
-			next.Source = *in.Source
-		}
+		next := merge(cur, in)
+		next.CreatedBy, next.CreatedAt = actor, s.clock.Now()
 		if in.Payload != nil {
 			var buf bytes.Buffer
 			if err := json.Compact(&buf, in.Payload); err != nil {
@@ -174,6 +175,10 @@ func (s *Service) Edit(ctx context.Context, actor domain.Actor, id domain.ID, if
 			fields = append(fields, platform.FieldError{Field: "prompt", Detail: "required"})
 		}
 		fields = append(fields, ValidatePayload(next.Type, next.Prompt, next.Payload)...)
+		// Only the new version is checked: what older versions reference is
+		// theirs, and stays.
+		images := scan.check(next.Type, next.Prompt, next.Explanation, next.Payload)
+		fields = append(fields, images.errs...)
 		if len(fields) > 0 {
 			return platform.Validation("the problem is invalid", fields...)
 		}
@@ -191,11 +196,45 @@ func (s *Service) Edit(ctx context.Context, actor domain.Actor, id domain.ID, if
 				return err
 			}
 		}
+		// The images are locked last, after every other lock of the edit.
+		ids := images.ids()
+		ready, err := lockImages(ctx, refs, actor.UserID, ids)
+		if err != nil {
+			return err
+		}
+		if fields, _ := images.unavailable(ready, maxListedRefs); len(fields) > 0 {
+			return platform.Validation("the problem is invalid", fields...)
+		}
+		if err := addImages(ctx, refs, actor.UserID, id, stored.Version, ids); err != nil {
+			return err
+		}
 		p.CurrentVersion, p.UpdatedAt = stored.Version, stored.CreatedAt
 		out = newView(p, stored)
 		return nil
 	})
 	return out, err
+}
+
+// merge is the content of the version an edit of cur writes.
+func merge(cur Version, in EditInput) Version {
+	next := Version{ProblemID: cur.ProblemID, Type: cur.Type, Prompt: cur.Prompt, Payload: cur.Payload,
+		Explanation: cur.Explanation, Source: cur.Source, ChangeKind: in.ChangeKind}
+	if in.Type != nil {
+		next.Type = *in.Type
+	}
+	if in.Prompt != nil {
+		next.Prompt = *in.Prompt
+	}
+	if in.Explanation != nil {
+		next.Explanation = *in.Explanation
+	}
+	if in.Source != nil {
+		next.Source = *in.Source
+	}
+	if in.Payload != nil {
+		next.Payload = in.Payload
+	}
+	return next
 }
 
 // Versions returns every version of the owner's problem, oldest first.

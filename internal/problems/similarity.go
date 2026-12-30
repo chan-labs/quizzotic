@@ -4,6 +4,7 @@ package problems
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -23,6 +24,24 @@ func Tokenize(s string) Tokens {
 		set[w] = struct{}{}
 	}
 	return set
+}
+
+// imageRef matches an image: reference to an image ID, with the colon in any
+// of the spellings Markdown reads as one.
+var imageRef = regexp.MustCompile(`(?i)image(?::|\\:|&#0*58;|&#x0*3a;|&colon;)` +
+	`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+
+// withoutImageIDs drops image references from a Markdown text, so that the
+// duplicate check compares alt text and not IDs. It reads the text, not the
+// Markdown: parsing can cost the square of a text's size, and the duplicate
+// check reads every stored problem on each request. So one in a code block is
+// dropped too.
+func withoutImageIDs(s string) string {
+	// Every ID has hyphens.
+	if !strings.Contains(s, "-") {
+		return s
+	}
+	return imageRef.ReplaceAllString(s, " ")
 }
 
 // TokenizeAll is the token set of the union of texts.
@@ -53,6 +72,18 @@ func Jaccard(a, b Tokens) float64 {
 		}
 	}
 	return float64(inter) / float64(len(a)+len(b)-inter)
+}
+
+// similarityTexts is what the duplicate check compares of a stored version.
+func similarityTexts(v Version) []string {
+	answers := AnswerTexts(v.Type, v.Payload)
+	// Only an open problem's answer is Markdown.
+	if v.Type == TypeOpen {
+		for i := range answers {
+			answers[i] = withoutImageIDs(answers[i])
+		}
+	}
+	return append([]string{withoutImageIDs(v.Prompt)}, answers...)
 }
 
 // AnswerTexts lists the answer-bearing strings of a stored payload: MCQ choice
