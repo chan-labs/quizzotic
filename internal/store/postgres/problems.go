@@ -261,6 +261,37 @@ func prefixed(prefix, cols string) string {
 	return strings.Join(parts, ", ")
 }
 
+func (r problemRepo) ListImageTexts(ctx context.Context, ownerID, afterID domain.ID, afterVersion, limit int) ([]problems.VersionText, error) {
+	rows, err := r.q.QueryContext(ctx, `SELECT v.problem_id, v.version, v.type, v.prompt, v.explanation, v.payload
+		FROM problem_versions v JOIN problems p ON p.id = v.problem_id
+		WHERE p.owner_id = ? AND p.deleted_at IS NULL
+		AND (v.type = ? OR v.prompt LIKE '%![%' OR v.explanation LIKE '%![%')
+		AND (v.problem_id, v.version) > (?, ?)
+		ORDER BY v.problem_id, v.version LIMIT ?`,
+		ownerID.String(), problems.TypeOpen, afterID.String(), afterVersion, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []problems.VersionText
+	for rows.Next() {
+		var (
+			t       problems.VersionText
+			id      string
+			payload []byte
+		)
+		if err := rows.Scan(&id, &t.Version, &t.Type, &t.Prompt, &t.Explanation, &payload); err != nil {
+			return nil, err
+		}
+		if t.ProblemID, err = domain.ParseID(id); err != nil {
+			return nil, err
+		}
+		t.Payload = payload
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
 func (r problemRepo) ListVersions(ctx context.Context, ownerID, id domain.ID) ([]problems.Version, error) {
 	rows, err := r.q.QueryContext(ctx, `SELECT `+prefixed("v.", versionCols)+`
 		FROM problem_versions v JOIN problems p ON p.id = v.problem_id

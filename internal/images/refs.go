@@ -21,8 +21,8 @@ type Ref struct {
 //
 // Whoever locks image rows takes the owner's lock first (as upload does), so
 // the order in which one transaction comes to its rows cannot deadlock it with
-// another. Collection has to do the same: LockOwner, lock the row, then check
-// again that nothing references it.
+// another. Collection does the same: LockOwner, lock the row, then check again
+// that nothing references it.
 type References struct{ repo Repo }
 
 // NewReferences builds a References over a repository bound to a transaction.

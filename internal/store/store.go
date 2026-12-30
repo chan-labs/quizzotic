@@ -240,6 +240,50 @@ func (a imagesTx) InTx(ctx context.Context, fn func(images.Repo) error) error {
 	return run(ctx, a.s, func(tx Store) error { return fn(tx.Images()) })
 }
 
+// ImageCollection adapts a Store to images.CollectStore. Its owners are all
+// users, from the same read admin rebuild uses; everything else it does is one
+// owner's.
+func ImageCollection(s Store) images.CollectStore { return imageCollection{s} }
+
+type imageCollection struct{ s Store }
+
+func (a imageCollection) Owners(ctx context.Context, after domain.ID, limit int) ([]domain.ID, error) {
+	return a.s.Users().ListIDs(ctx, after, limit)
+}
+
+func (a imageCollection) Owner(ownerID domain.ID) images.OwnerStore {
+	return imageOwner{a.s, ownerID, problems.ImageCache{}}
+}
+
+type imageOwner struct {
+	s       Store
+	ownerID domain.ID
+	cache   problems.ImageCache
+}
+
+func (a imageOwner) Images() images.Repo { return a.s.Images() }
+
+func (a imageOwner) Shown(ctx context.Context, ids []domain.ID) ([]images.Ref, error) {
+	return a.shown(ctx, a.s, ids)
+}
+
+func (a imageOwner) InTx(ctx context.Context, fn func(images.Repo, images.ShownFunc) error) error {
+	return run(ctx, a.s, func(tx Store) error {
+		return fn(tx.Images(), func(ctx context.Context, ids []domain.ID) ([]images.Ref, error) {
+			return a.shown(ctx, tx, ids)
+		})
+	})
+}
+
+func (a imageOwner) shown(ctx context.Context, s Store, ids []domain.ID) ([]images.Ref, error) {
+	var out []images.Ref
+	err := problems.ShownImages(ctx, s.Problems(), a.ownerID, ids, a.cache,
+		func(problemID domain.ID, version int, imageID domain.ID) {
+			out = append(out, images.Ref{ImageID: imageID, ProblemID: problemID, Version: version})
+		})
+	return out, err
+}
+
 // QuizzesTx adapts a Store to quizzes.Transactor.
 func QuizzesTx(s Store) quizzes.Transactor { return quizzesTx{s} }
 

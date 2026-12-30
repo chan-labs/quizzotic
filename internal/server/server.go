@@ -42,6 +42,11 @@ const SessionSweepInterval = time.Hour
 // a user's study day has turned over and needs its snapshot.
 const SnapshotInterval = 5 * time.Minute
 
+// ImageCollectionInterval is how often images that no problem has used for
+// long enough are deleted. The graces are hours and days, so this need not be
+// precise.
+const ImageCollectionInterval = time.Hour
+
 // ShutdownTimeout bounds how long in-flight requests get to finish.
 const ShutdownTimeout = 15 * time.Second
 
@@ -78,6 +83,11 @@ type Options struct {
 	// StillWriteTimeout, when positive, replaces the images package's time
 	// limit for writing a GIF's still (tests use a short one).
 	StillWriteTimeout time.Duration
+	// ImageCollectionInterval, when positive, replaces the
+	// ImageCollectionInterval constant, and ImageCollectionClock, when set,
+	// the clock that decides which images are old enough (tests use both).
+	ImageCollectionInterval time.Duration
+	ImageCollectionClock    domain.Clock
 }
 
 // Run serves until ctx is cancelled, then shuts down gracefully. It returns
@@ -201,6 +211,11 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, opts Opti
 	imageOpts.StillWriteTimeout = opts.StillWriteTimeout
 	hopts = append(hopts, WithImages(imageOpts))
 
+	// Unused images are collected in the background. Without a bucket the
+	// collector does nothing, so rows and references stay.
+	stopCollect := startImageCollection(ctx, st, imageOpts, logger, opts)
+	defer stopCollect() // finishes before the deferred st.Close
+
 	readTimeout := ReadTimeout
 	if opts.ReadTimeout > 0 {
 		readTimeout = opts.ReadTimeout
@@ -244,6 +259,30 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, opts Opti
 	}
 	logger.Info("stopped")
 	return nil
+}
+
+// startImageCollection runs the image collector until ctx is done or the
+// returned function is called, which waits for it.
+func startImageCollection(ctx context.Context, st store.Store, o images.Options, logger *slog.Logger, opts Options) (stop func()) {
+	interval := ImageCollectionInterval
+	if opts.ImageCollectionInterval > 0 {
+		interval = opts.ImageCollectionInterval
+	}
+	var clock domain.Clock = domain.SystemClock{}
+	if opts.ImageCollectionClock != nil {
+		clock = opts.ImageCollectionClock
+	}
+	collector := images.NewCollector(store.ImageCollection(st), o.Bucket, clock, logger)
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		collector.Run(ctx, interval)
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
 }
 
 // authOptions wires API and web authentication for the configured issuer:
