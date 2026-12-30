@@ -25,6 +25,10 @@ const (
 	TypePreconditionReq  = "urn:quizzotic:problem:precondition-required"
 	TypeTooLarge         = "urn:quizzotic:problem:payload-too-large"
 	TypeInternal         = "urn:quizzotic:problem:internal"
+	TypeUnsupportedMedia = "urn:quizzotic:problem:unsupported-media-type"
+	TypeQuotaExceeded    = "urn:quizzotic:problem:quota-exceeded"
+	TypeNotImplemented   = "urn:quizzotic:problem:not-implemented"
+	TypeUnavailable      = "urn:quizzotic:problem:unavailable"
 	// TypeStaleProblemVersion: an attempt answered a version that is no longer current.
 	TypeStaleProblemVersion = "urn:quizzotic:problem:stale-problem-version"
 )

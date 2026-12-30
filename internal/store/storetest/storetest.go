@@ -57,6 +57,7 @@ func Run(t *testing.T, newStore NewStore) {
 	sub("Rebuild", runRebuild)
 	sub("Tags", runTags)
 	sub("Quizzes", runQuizzes)
+	sub("Images", runImages)
 	sub("TagMerge", runTagMerge)
 	sub("TagOperations", runTagOperations)
 	sub("TagRaces", runTagRaces)

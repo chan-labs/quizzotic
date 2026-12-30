@@ -10,6 +10,7 @@ import (
 	"github.com/chan-labs/quizzotic/internal/auth"
 	"github.com/chan-labs/quizzotic/internal/domain"
 	"github.com/chan-labs/quizzotic/internal/export"
+	"github.com/chan-labs/quizzotic/internal/images"
 	"github.com/chan-labs/quizzotic/internal/metrics"
 	"github.com/chan-labs/quizzotic/internal/platform"
 	"github.com/chan-labs/quizzotic/internal/problems"
@@ -74,6 +75,9 @@ type Store interface {
 
 	// Tags stores tags, aliases and problem-to-tag mappings.
 	Tags() tags.Repo
+
+	// Images stores the rows of uploaded images; the files are in the bucket.
+	Images() images.Repo
 
 	// Quizzes stores quizzes and their ordered items.
 	Quizzes() quizzes.Repo
@@ -222,6 +226,15 @@ func (a tagsTx) InTx(ctx context.Context, fn func(tags.Repos) error) error {
 		}
 		return fn(r)
 	})
+}
+
+// ImagesTx adapts a Store to images.Transactor.
+func ImagesTx(s Store) images.Transactor { return imagesTx{s} }
+
+type imagesTx struct{ s Store }
+
+func (a imagesTx) InTx(ctx context.Context, fn func(images.Repo) error) error {
+	return run(ctx, a.s, func(tx Store) error { return fn(tx.Images()) })
 }
 
 // QuizzesTx adapts a Store to quizzes.Transactor.

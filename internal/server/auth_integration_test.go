@@ -215,7 +215,8 @@ func newITEnv(t *testing.T) *itEnv {
 		}
 	}
 	h := server.Handler(logger, st, auth.NewProvider(idp.srv.URL),
-		append(hopts, server.WithExtraOperations(ops, register), server.WithMetrics(platform.NewMetrics()))...)
+		append(hopts, server.WithExtraOperations(ops, register), server.WithMetrics(platform.NewMetrics()),
+			server.WithImages(fakeImageOptions(t)))...)
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	return &itEnv{idp: idp, srv: srv, st: st, logs: logs}

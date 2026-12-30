@@ -32,6 +32,9 @@ info:
       Every scope used must appear in `x-quizzotic-scope-catalog`.
     - `x-quizzotic-cli-columns` (optional, list of strings): response item
       fields shown by `quizzotic ... --output table`.
+    - `x-quizzotic-cli` (optional, boolean): when false, no CLI command is
+      generated, for an operation whose body or response the generated
+      commands cannot carry.
     - `x-quizzotic-mcp` (optional, boolean): when true, the operation is
       exposed as an MCP tool named after its `operationId` with dots replaced
       by underscores.
@@ -75,6 +78,8 @@ tags:
     description: Problems and their versions.
   - name: quizzes
     description: Quizzes and their ordered items.
+  - name: images
+    description: Uploaded images that prompts, explanations and reference answers can show.
   - name: attempts
     description: Answers to problems and their grades.
   - name: admin
@@ -1337,6 +1342,235 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /images:
+    get:
+      operationId: images.list
+      tags: [images]
+      summary: List images
+      description: |
+        Returns the caller's uploaded images, oldest first. Works with or
+        without a bucket configured.
+      security:
+        - bearer: []
+        - sessionCookie: []
+      x-quizzotic-scopes: [problems:read]
+      x-quizzotic-cli-columns: [id, media_type, bytes, width, height, created_at]
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of images.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImageList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: images.create
+      tags: [images]
+      summary: Upload an image
+      description: |
+        Takes one PNG, JPEG, WebP or GIF file, in one of two body forms. Any
+        content type other than `application/json` is the raw file, limited to
+        `images.max_bytes` (default 5 MiB). `application/json` is
+        `{"data": "<base64>"}` within the usual 1 MiB request body, so about
+        750 KB of image. The type is detected from the bytes, and the file is
+        rewritten with only the parts needed to display it (no EXIF, XMP or
+        comments); size, dimensions and quota refer to the rewritten file.
+
+        Uploading a file you already have returns the existing image (200),
+        restarts its 72-hour grace period and stores the file again. File
+        names are never stored.
+
+        Errors: 409 over the per-user quota, 413 over a size limit, 415 not a
+        supported image type, 422 a side over 4,096 pixels, a GIF over 200
+        frames or 100 million pixels, an animated PNG or WebP, or a malformed
+        file, 501 no bucket configured, 503 bucket unreachable or too many
+        uploads at once.
+      security:
+        - bearer: []
+        - sessionCookie: []
+      x-quizzotic-scopes: [problems:write]
+      x-quizzotic-cli: false
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateImageRequest"
+          image/png:
+            schema:
+              type: string
+              contentMediaType: image/png
+          image/jpeg:
+            schema:
+              type: string
+              contentMediaType: image/jpeg
+          image/webp:
+            schema:
+              type: string
+              contentMediaType: image/webp
+          image/gif:
+            schema:
+              type: string
+              contentMediaType: image/gif
+          application/octet-stream:
+            schema:
+              type: string
+              contentMediaType: application/octet-stream
+      responses:
+        "200":
+          description: The caller already had this file; the existing image.
+          headers:
+            Location:
+              $ref: "#/components/headers/ImageLocation"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Image"
+        "201":
+          description: The new image.
+          headers:
+            Location:
+              $ref: "#/components/headers/ImageLocation"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Image"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "413":
+          $ref: "#/components/responses/Problem"
+        "415":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/IdempotencyKeyReuse"
+        "501":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /images/{id}:
+    get:
+      operationId: images.get
+      tags: [images]
+      summary: Get an image
+      description: The image's type, size and dimensions.
+      security:
+        - bearer: []
+        - sessionCookie: []
+      x-quizzotic-scopes: [problems:read]
+      x-quizzotic-cli-columns: [id, media_type, bytes, width, height, created_at]
+      parameters:
+        - $ref: "#/components/parameters/ImageId"
+      responses:
+        "200":
+          description: The image.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Image"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /images/{id}/content:
+    get:
+      operationId: images.content
+      tags: [images]
+      summary: Get an image's file
+      description: |
+        Streams the file from the bucket after checking the owner. The
+        response also carries `X-Content-Type-Options: nosniff`,
+        `Content-Security-Policy: default-src 'none'; sandbox`,
+        `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control: private,
+        no-cache` and an ETag; a request with a matching `If-None-Match` gets
+        304. With `still=true` an animated GIF is served as its first frame;
+        the parameter is ignored for other images. 404 also when the file is
+        missing from the bucket, 501 with no bucket configured, 503 when the
+        bucket is unreachable. Only a few stills are served at once: a request
+        that cannot start in time gets 503 with `Retry-After`, and a client
+        that does not read a still is disconnected.
+      security:
+        - bearer: []
+        - sessionCookie: []
+      x-quizzotic-scopes: [problems:read]
+      x-quizzotic-cli: false
+      parameters:
+        - $ref: "#/components/parameters/ImageId"
+        - name: still
+          in: query
+          description: Serve only the first frame of an animated GIF.
+          schema:
+            type: boolean
+            default: false
+        - name: If-None-Match
+          in: header
+          description: ETags the client holds.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The file.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            image/png:
+              schema:
+                type: string
+                contentMediaType: image/png
+            image/jpeg:
+              schema:
+                type: string
+                contentMediaType: image/jpeg
+            image/webp:
+              schema:
+                type: string
+                contentMediaType: image/webp
+            image/gif:
+              schema:
+                type: string
+                contentMediaType: image/gif
+        "304":
+          description: The client's copy is current.
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /openapi.yaml:
     get:
       operationId: meta.openapi
@@ -2302,6 +2536,13 @@ components:
       description: A tag ID, slug or alias.
       schema:
         type: string
+    ImageId:
+      name: id
+      in: path
+      required: true
+      description: An image ID.
+      schema:
+        type: string
     ProblemId:
       name: id
       in: path
@@ -2361,6 +2602,10 @@ components:
   headers:
     ETag:
       description: Version tag of the returned resource; send it back as `If-Match`.
+      schema:
+        type: string
+    ImageLocation:
+      description: URL of the image.
       schema:
         type: string
     IdempotencyReplayed:
@@ -2588,6 +2833,51 @@ components:
           description: Empty for a system actor.
         client_id:
           type: string
+    CreateImageRequest:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: string
+          contentEncoding: base64
+          description: The image file, in standard base64.
+    Image:
+      type: object
+      required: [id, media_type, bytes, width, height, frames, created_by, created_at]
+      properties:
+        id:
+          type: string
+        media_type:
+          type: string
+          enum: [image/png, image/jpeg, image/webp, image/gif]
+        bytes:
+          type: integer
+          description: Size of the stored file.
+        width:
+          type: integer
+          description: Stored pixel width, before any EXIF orientation is applied.
+        height:
+          type: integer
+          description: Stored pixel height, before any EXIF orientation is applied.
+        frames:
+          type: integer
+          description: 1 except for an animated GIF.
+        created_by:
+          $ref: "#/components/schemas/Actor"
+        created_at:
+          type: string
+          format: date-time
+    ImageList:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Image"
+        next_cursor:
+          type: [string, "null"]
     ProblemPayload:
       description: Type-specific payload; the shape follows `type`.
       oneOf:

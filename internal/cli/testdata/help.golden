@@ -297,6 +297,60 @@ table columns: problem_id, state, due, reps, lapses
 Authentication: QUIZZOTIC_TOKEN, a headless client (QUIZZOTIC_CLIENT_ID + QUIZZOTIC_CLIENT_SECRET),
 or the stored login from "quizzotic login" (--agent for the agent login).
 
+=== quizzotic images --help ===
+usage: quizzotic images <action> [flags]
+actions:
+  get              Get an image
+  list             List images
+
+=== quizzotic images get --help ===
+usage: quizzotic images get <id> [flags]
+
+Get an image
+
+The image's type, size and dimensions.
+
+arguments:
+  <id>  An image ID.
+
+flags:
+  --agent
+      authenticate with the stored agent login (see quizzotic login --agent) (default false)
+  --output
+      output format: json or table (default json)
+  --server
+      server base URL (default $QUIZZOTIC_SERVER, then config.yaml, then http://localhost:8080)
+
+table columns: id, media_type, bytes, width, height, created_at
+
+Authentication: QUIZZOTIC_TOKEN, a headless client (QUIZZOTIC_CLIENT_ID + QUIZZOTIC_CLIENT_SECRET),
+or the stored login from "quizzotic login" (--agent for the agent login).
+
+=== quizzotic images list --help ===
+usage: quizzotic images list [flags]
+
+List images
+
+Returns the caller's uploaded images, oldest first. Works with or
+without a bucket configured.
+
+flags:
+  --agent
+      authenticate with the stored agent login (see quizzotic login --agent) (default false)
+  --cursor
+      Opaque cursor from a previous page's `next_cursor`.
+  --limit
+      Page size.
+  --output
+      output format: json or table (default json)
+  --server
+      server base URL (default $QUIZZOTIC_SERVER, then config.yaml, then http://localhost:8080)
+
+table columns: id, media_type, bytes, width, height, created_at
+
+Authentication: QUIZZOTIC_TOKEN, a headless client (QUIZZOTIC_CLIENT_ID + QUIZZOTIC_CLIENT_SECRET),
+or the stored login from "quizzotic login" (--agent for the agent login).
+
 === quizzotic meta --help ===
 usage: quizzotic meta <action> [flags]
 actions:

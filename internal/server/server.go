@@ -16,6 +16,7 @@ import (
 	"github.com/chan-labs/quizzotic/internal/auth"
 	"github.com/chan-labs/quizzotic/internal/config"
 	"github.com/chan-labs/quizzotic/internal/domain"
+	"github.com/chan-labs/quizzotic/internal/images"
 	"github.com/chan-labs/quizzotic/internal/me"
 	"github.com/chan-labs/quizzotic/internal/metrics"
 	"github.com/chan-labs/quizzotic/internal/openapi"
@@ -74,6 +75,9 @@ type Options struct {
 	// SessionSweepInterval, when positive, replaces the SessionSweepInterval
 	// constant (tests use a short one).
 	SessionSweepInterval time.Duration
+	// StillWriteTimeout, when positive, replaces the images package's time
+	// limit for writing a GIF's still (tests use a short one).
+	StillWriteTimeout time.Duration
 }
 
 // Run serves until ctx is cancelled, then shuts down gracefully. It returns
@@ -190,6 +194,12 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, opts Opti
 	}
 	hopts = append(hopts, authOpts...)
 	hopts = append(hopts, WithScheduling(cfg.Scheduling))
+	imageOpts, err := imageOptions(cfg.Images)
+	if err != nil {
+		return err
+	}
+	imageOpts.StillWriteTimeout = opts.StillWriteTimeout
+	hopts = append(hopts, WithImages(imageOpts))
 
 	readTimeout := ReadTimeout
 	if opts.ReadTimeout > 0 {
@@ -286,6 +296,7 @@ type HandlerOption func(*handlerOptions)
 
 type handlerOptions struct {
 	web     *auth.LoginHandler
+	images  images.Options
 	me      *me.Service
 	tags    *tags.Service
 	site    *web.Web

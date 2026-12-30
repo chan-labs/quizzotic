@@ -54,3 +54,20 @@ func CheckIfMatch(ifMatch, current string) error {
 	}
 	return nil
 }
+
+// IfNoneMatchSatisfied reports whether the If-None-Match value names the
+// current representation, so a GET answers 304. Per RFC 9110 it uses weak
+// comparison: "*" matches anything, and a comma-separated list matches when
+// any member equals current, ignoring a W/ prefix.
+func IfNoneMatchSatisfied(ifNoneMatch, current string) bool {
+	if strings.TrimSpace(ifNoneMatch) == "*" {
+		return true
+	}
+	current = strings.TrimPrefix(current, "W/")
+	for _, c := range strings.Split(ifNoneMatch, ",") {
+		if current != "" && strings.TrimPrefix(strings.TrimSpace(c), "W/") == current {
+			return true
+		}
+	}
+	return false
+}

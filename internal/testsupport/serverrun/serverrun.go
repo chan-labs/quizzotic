@@ -48,6 +48,13 @@ func Start(t testing.TB, cfg *config.Config) *Server {
 // replaced by Start's own.
 func StartWith(t testing.TB, cfg *config.Config, opts server.Options) *Server {
 	t.Helper()
+	return StartLogging(t, cfg, opts, slog.New(slog.DiscardHandler))
+}
+
+// StartLogging is StartWith with the server's logger, for tests that check
+// what it logs.
+func StartLogging(t testing.TB, cfg *config.Config, opts server.Options, logger *slog.Logger) *Server {
+	t.Helper()
 	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -60,7 +67,7 @@ func StartWith(t testing.TB, cfg *config.Config, opts server.Options) *Server {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		runErr = server.Run(ctx, cfg, slog.New(slog.DiscardHandler), opts)
+		runErr = server.Run(ctx, cfg, logger, opts)
 	}()
 
 	var (
