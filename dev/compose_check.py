@@ -7,9 +7,10 @@ own compose project with its values in a temporary directory, so it leaves
 deploy/.env and a running example's volumes alone, and removes its stack and
 volumes when it ends.
 
-Sign-in goes through the real Pocket ID over plain HTTP. Its setup and one-time
-login APIs stand in for passkeys, and this script, not a browser, carries the
-cookies (both servers mark them Secure).
+Sign-in goes through the real Pocket ID over HTTPS. Its setup and one-time login
+APIs stand in for passkeys, and this script takes the place of the browser. The
+.internal host names get certificates from Caddy's own authority, which the
+script and, through an extra compose file, Quizzotic are told to trust.
 """
 
 import base64
@@ -19,6 +20,8 @@ import json
 import os
 import re
 import secrets
+import socket
+import ssl
 import struct
 import subprocess
 import sys
@@ -28,22 +31,33 @@ import urllib.parse
 import zlib
 
 DEPLOY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "deploy")
-QUIZ, IDP = "quizzotic.test", "auth.test"
+QUIZ, IDP = "quizzotic.internal", "auth.internal"
 PACK_IMAGES = 17
 TMP = tempfile.mkdtemp(prefix="quizzotic-compose-")
 ENV_FILE = os.path.join(TMP, "env")
+CA = os.path.join(TMP, "ca.crt")
+FILES = ["docker-compose.yaml"]  # grows with the files the run adds
+TLS = ssl.create_default_context()
 
 
 def compose(*args, files=(), check=True):
     cmd = ["docker", "compose", "-p", "quizzotic-check", "--env-file", ENV_FILE]
-    for f in ("docker-compose.yaml", *files):
+    for f in (*FILES, *files):
         cmd += ["-f", f]
     print("$ docker compose", " ".join(args), flush=True)
     subprocess.run(cmd + list(args), cwd=DEPLOY, check=check, timeout=300)
 
 
+class HTTPS(http.client.HTTPSConnection):
+    """HTTPS to a host name that is served on 127.0.0.1."""
+
+    def connect(self):
+        raw = socket.create_connection(("127.0.0.1", 443), self.timeout)
+        self.sock = TLS.wrap_socket(raw, server_hostname=self.host)
+
+
 class Browser:
-    """Cookies per host, no redirects followed, every host on 127.0.0.1."""
+    """Cookies per host and no redirects followed."""
 
     def __init__(self):
         self.jar = {}
@@ -56,11 +70,10 @@ class Browser:
         if data is not None:
             body = json.dumps(data).encode()
             headers["Content-Type"] = "application/json"
-        headers["Host"] = host
-        headers.setdefault("Origin", "http://" + host)
+        headers.setdefault("Origin", "https://" + host)
         if self.jar.get(host):
             headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in self.jar[host].items())
-        conn = http.client.HTTPConnection("127.0.0.1", 80, timeout=60)
+        conn = HTTPS(host, timeout=60)
         conn.request(method, path, body, headers)
         res = conn.getresponse()
         out = res.read()
@@ -102,12 +115,25 @@ def wait_healthz():
         time.sleep(1)
 
 
+def wait_idp():
+    deadline = time.time() + 60
+    while True:
+        try:
+            if Browser().request(IDP, "GET", "/.well-known/openid-configuration")[0] == 200:
+                return
+        except OSError:
+            pass
+        if time.time() > deadline:
+            raise AssertionError("pocket-id is not reachable over HTTPS")
+        time.sleep(1)
+
+
 def set_up_pocket_id(admin):
     """Creates the first admin and the two clients; returns the web secret."""
     expect(admin.request(IDP, "POST", "/api/signup/setup", data={
         "username": "owner", "firstName": "Owner", "email": "owner@example.com"}), 200, what="pocket-id setup")
     for client, public, callback in (
-            ("quizzotic-web", False, f"http://{QUIZ}/auth/callback"),
+            ("quizzotic-web", False, f"https://{QUIZ}/auth/callback"),
             ("quizzotic-agent", True, "http://127.0.0.1/callback")):
         expect(admin.request(IDP, "POST", "/api/oidc/clients", data={
             "id": client, "name": client, "callbackURLs": [callback],
@@ -235,7 +261,7 @@ def run():
     with open(os.path.join(DEPLOY, ".env.example")) as f:
         env = f.read()
     values = {
-        "QUIZZOTIC_HOST": QUIZ, "POCKET_ID_HOST": IDP, "URL_SCHEME": "http",
+        "QUIZZOTIC_HOST": QUIZ, "POCKET_ID_HOST": IDP, "URL_SCHEME": "https",
         "POCKET_ID_ENCRYPTION_KEY": base64.b64encode(secrets.token_bytes(32)).decode(),
         "GARAGE_ACCESS_KEY_ID": "GK" + secrets.token_hex(16),
         "GARAGE_SECRET_ACCESS_KEY": secrets.token_hex(32),
@@ -257,7 +283,17 @@ def run():
     compose("up", "-d", "--wait", "--wait-timeout", "180")
     ok("first start: all services healthy")
 
+    compose("cp", "caddy:/data/caddy/pki/authorities/local/root.crt", CA)
+    os.chmod(CA, 0o644)  # Quizzotic runs as another user
+    TLS.load_verify_locations(CA)
+    trust = os.path.join(TMP, "trust-caddy.yaml")
+    with open(trust, "w") as f:
+        f.write("services:\n  quizzotic:\n    environment:\n      SSL_CERT_FILE: /caddy-ca.crt\n"
+                f"    volumes:\n      - {CA}:/caddy-ca.crt:ro\n")
+    FILES.append(trust)
+
     owner = Browser()
+    wait_idp()
     values["QUIZZOTIC_WEB_CLIENT_SECRET"] = set_up_pocket_id(owner)
     write_env()
     compose("up", "-d", "--wait", "--wait-timeout", "180")

@@ -82,4 +82,4 @@ The Quizzotic image is distroless: it has no shell or `curl`, so Compose cannot 
 
 ## Local trial without public DNS
 
-Set `URL_SCHEME=http` and use hostnames that resolve to this machine (for example entries in `/etc/hosts`). Note that browsers only accept `Secure` cookies and passkeys on plain HTTP for `localhost`, so a full browser sign-in may not work this way; use real HTTPS hostnames for that.
+The stack needs HTTPS: Quizzotic refuses a plain-HTTP issuer anywhere but on a loopback host, so `URL_SCHEME=http` does not let you sign in. To try Quizzotic on your own machine, use `mise run dev` ([CONTRIBUTING.md](../CONTRIBUTING.md#run-it-locally)).
