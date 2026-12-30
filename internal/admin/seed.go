@@ -8,9 +8,13 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/chan-labs/quizzotic/internal/bucket"
 	"github.com/chan-labs/quizzotic/internal/config"
+	"github.com/chan-labs/quizzotic/internal/domain"
+	"github.com/chan-labs/quizzotic/internal/images"
 	"github.com/chan-labs/quizzotic/internal/seed"
 	"github.com/chan-labs/quizzotic/internal/seedrun"
+	"github.com/chan-labs/quizzotic/internal/store"
 	"github.com/chan-labs/quizzotic/internal/store/driver"
 )
 
@@ -50,13 +54,20 @@ func seedCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	url := *storageURL
+	// Without a config file there is no bucket, and a pack with images fails.
+	imgCfg := config.Default().Images
 	if url == "" {
 		cfg, err := config.Load(*cfgPath, nil)
 		if err != nil {
 			fmt.Fprintf(stderr, "quizzotic: %v\n", err)
 			return 1
 		}
-		url = cfg.Storage.URL
+		url, imgCfg = cfg.Storage.URL, cfg.Images
+	}
+	files, err := bucket.FromConfig(imgCfg)
+	if err != nil {
+		fmt.Fprintf(stderr, "quizzotic: images: %v\n", err)
+		return 1
 	}
 	st, err := driver.Open(ctx, url)
 	if err != nil {
@@ -70,7 +81,10 @@ func seedCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "quizzotic: %v\n", err)
 		return 1
 	}
-	rep, err := seedrun.ApplyFile(ctx, st, ownerID, file)
+	clock := domain.SystemClock{}
+	uploader := images.NewService(st.Images(), store.ImagesTx(st), clock, domain.NewIDGenerator(clock),
+		images.Options{Bucket: files, MaxBytes: imgCfg.MaxBytes, QuotaBytes: imgCfg.QuotaBytes})
+	rep, err := seedrun.ApplyFile(ctx, st, ownerID, file, seedrun.WithImages(uploader))
 	if err != nil {
 		fmt.Fprintf(stderr, "quizzotic: %v\n", err)
 		return 1

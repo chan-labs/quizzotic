@@ -41,7 +41,9 @@ func TestSchemaMatchesFormat(t *testing.T) {
 		var out []string
 		rt := reflect.TypeOf(v)
 		for i := range rt.NumField() {
-			out = append(out, rt.Field(i).Tag.Get("json"))
+			if f := rt.Field(i); f.IsExported() {
+				out = append(out, f.Tag.Get("json"))
+			}
 		}
 		sort.Strings(out)
 		return out

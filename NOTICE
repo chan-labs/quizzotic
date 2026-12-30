@@ -10,3 +10,42 @@ the source tree and in licenses/ in the release archives, and the running
 service also serves them under /static/fonts/:
 - Inter Tight, Copyright 2022 The Inter Project Authors
 - JetBrains Mono, Copyright 2020 The JetBrains Mono Project Authors
+
+The art-architecture seed pack (internal/seed/builtin/art-architecture/) embeds
+the pictures below. Each is listed by its Wikimedia Commons file page as in the
+public domain, both the work and its reproduction. They were resized and
+recompressed; p12, p13 and p15 were also reduced to greys.
+- p01.jpg: Hokusai, The Great Wave off Kanagawa. Public domain.
+  https://commons.wikimedia.org/wiki/File:Tsunami_by_hokusai_19th_century.jpg
+- p02.jpg: Vincent van Gogh, The Starry Night. Public domain.
+  https://commons.wikimedia.org/wiki/File:Van_Gogh_-_Starry_Night_-_Google_Art_Project.jpg
+- p03.jpg: Johannes Vermeer, Girl with a Pearl Earring. Public domain.
+  https://commons.wikimedia.org/wiki/File:1665_Girl_with_a_Pearl_Earring.jpg
+- p04.jpg: Georges Seurat, A Sunday Afternoon on the Island of La Grande Jatte. Public domain.
+  https://commons.wikimedia.org/wiki/File:Georges_Seurat_-_A_Sunday_on_La_Grande_Jatte_--_1884_-_Google_Art_Project.jpg
+- p05.webp: Claude Monet, Impression, Sunrise. Public domain.
+  https://commons.wikimedia.org/wiki/File:Monet_-_Impression,_Sunrise.jpg
+- p06.jpg: Diego Velázquez, Las Meninas. Public domain.
+  https://commons.wikimedia.org/wiki/File:Las_Meninas,_by_Diego_Vel%C3%A1zquez,_from_Prado_in_Google_Earth.jpg
+- p07.jpg: Jan van Eyck, The Arnolfini Portrait. Public domain.
+  https://commons.wikimedia.org/wiki/File:Van_Eyck_-_Arnolfini_Portrait.jpg
+- p08.jpg: Sandro Botticelli, The Birth of Venus. Public domain.
+  https://commons.wikimedia.org/wiki/File:Sandro_Botticelli_-_La_nascita_di_Venere_-_Google_Art_Project_-_edited.jpg
+- p09.webp: Caspar David Friedrich, Wanderer above the Sea of Fog. Public domain.
+  https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Wanderer_above_the_sea_of_fog.jpg
+- p10.jpg: Rembrandt, The Night Watch. Public domain.
+  https://commons.wikimedia.org/wiki/File:The_Night_Watch_-_HD.jpg
+- p11.jpg: Giovanni Paolo Panini, Interior of the Pantheon, Rome. Public domain.
+  https://commons.wikimedia.org/wiki/File:Giovanni_Paolo_Panini_-_Interior_of_the_Pantheon,_Rome_-_Google_Art_Project.jpg
+- p12.png: Capitals of the orders, Encyclopédie, 1761. Public domain.
+  https://commons.wikimedia.org/wiki/File:Classical_orders_from_the_Encyclopedie.png
+- p13.png: Table of architecture, Chambers's Cyclopaedia, 1728. Public domain.
+  https://commons.wikimedia.org/wiki/File:Table_of_architecture,_Cyclopaedia,_1728,_volume_1.jpg
+- p14.jpg: Louis-Émile Durandelle, The Eiffel Tower, 1888. Public domain.
+  https://commons.wikimedia.org/wiki/File:Louis-Emile_Durandelle,_The_Eiffel_Tower_-_State_of_the_Construction,_1888.jpg
+- p15.png: Ottavio Bertotti Scamozzi, section of La Rotonda, 1776-1783. Public domain.
+  https://commons.wikimedia.org/wiki/File:Palladio_Rotonda_(23547400).jpg
+- p16.png: Detail of p12.png. Public domain.
+  https://commons.wikimedia.org/wiki/File:Classical_orders_from_the_Encyclopedie.png
+- p17.gif: animation of a barrel vault, drawn for Quizzotic. CC0 1.0.
+  https://creativecommons.org/publicdomain/zero/1.0/

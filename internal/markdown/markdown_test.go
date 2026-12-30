@@ -75,7 +75,7 @@ func TestImages(t *testing.T) {
 func TestParseKeepsTheSourceSpelling(t *testing.T) {
 	doc := markdown.Parse("![<b title=\"{{a}}\">](image&#58;abc)")
 	want := markdown.Document{
-		Destinations: []markdown.Destination{{URL: "image:abc", Raw: "image&#58;abc", BlankAlt: true}},
+		Destinations: []markdown.Destination{{URL: "image:abc", Raw: "image&#58;abc", Offset: strings.Index("![<b title=\"{{a}}\">](image&#58;abc)", "image"), BlankAlt: true}},
 		Alts:         []markdown.Alt{{Source: "<b title=\"{{a}}\">"}},
 	}
 	if !reflect.DeepEqual(doc, want) {
@@ -92,7 +92,32 @@ func TestParseDoesNotRepeat(t *testing.T) {
 		{URL: "u", Raw: "u", BlankAlt: true},
 		{URL: "v", Raw: "v"},
 	}
+	src := strings.Repeat("![a][d] ", 50) + "![][d] ![x ![ ](u) y](v)\n\n[d]: image:abc"
+	want[0].Offset = strings.Index(src, "image:abc")
+	want[1].Offset = strings.Index(src, "(u)") + 1
+	want[2].Offset = strings.Index(src, "(v)") + 1
 	if !reflect.DeepEqual(doc.Destinations, want) || len(doc.Alts) != 52 {
 		t.Errorf("destinations = %+v, %d alts", doc.Destinations, len(doc.Alts))
+	}
+}
+
+// The offset is where the spelling is in the source, which is what a caller
+// replaces, however the line it is on is indented or quoted.
+func TestParseOffsets(t *testing.T) {
+	for _, src := range []string{
+		"`image:x` ![a](image:x)",
+		"> ![a](image:x)",
+		"-\t![a](image:x)",
+		"  - item\n\n\t![a](image:x)",
+		">\t![a](image:x)",
+		"text\r\n![a](image:x)\r\n",
+		"![a][r]\n\n> [r]:\n> image:x",
+		">\t[r]: image:x\n\n![a][r]",
+		"![a](<image:x y>)",
+	} {
+		d := markdown.Parse(src).Destinations
+		if len(d) != 1 || d[0].Offset != strings.LastIndex(src, "image:x") && d[0].Offset != strings.Index(src, "image:x y") {
+			t.Errorf("%q: %+v", src, d)
+		}
 	}
 }

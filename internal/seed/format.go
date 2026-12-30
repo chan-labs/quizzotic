@@ -31,6 +31,11 @@ type File struct {
 	Tags     []Tag     `yaml:"tags" json:"tags"`
 	Problems []Problem `yaml:"problems" json:"problems"`
 	Quizzes  []Quiz    `yaml:"quizzes" json:"quizzes"`
+
+	// open and sums are the image files the problems name and their hashes,
+	// set by Load; a file read with Parse has none.
+	open opener
+	sums map[string]string
 }
 
 // Tag is a seeded tag.

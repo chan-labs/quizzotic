@@ -7,7 +7,7 @@ server:
   public_url: "http://localhost:8089"
 storage:
   url: "sqlite://.dev/quizzotic.db"
-  seed: ["builtin:fsrs-basics", "dev/seed.yaml"]
+  seed: ["builtin:fsrs-basics", "builtin:art-architecture", "dev/seed.yaml"]
   auto_migrate: true
 auth:
   issuers:

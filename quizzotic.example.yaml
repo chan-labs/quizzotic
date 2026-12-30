@@ -14,6 +14,8 @@ storage:
   # instance there is none until the first sign-in, so startup logs a warning and
   # skips; seeding then runs on the next restart, or at once with
   # `quizzotic admin seed builtin:fsrs-basics --owner <user id>`.
+  # builtin:art-architecture is a second, opt-in pack with pictures; it needs
+  # images.bucket below and is skipped with a warning without one.
   seed: ["builtin:fsrs-basics"]
   auto_migrate: true             # apply pending migrations on start
 auth:

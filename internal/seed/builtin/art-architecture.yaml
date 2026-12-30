@@ -1,0 +1,364 @@
+# Built-in pack on art and architectural history, with pictures
+# (storage.seed: ["builtin:art-architecture"]). It needs an image bucket.
+#
+# Alt text in a prompt is read before answering: it says what is drawn and never
+# what the question asks for. Where each picture comes from is in the problem's
+# source and, file by file, in NOTICE.
+version: 1
+
+tags:
+  - key: tag.painting
+    slug: painting
+    name: Painting and prints
+    description: Painters, printmakers, techniques and movements.
+  - key: tag.architecture
+    slug: architecture
+    name: Architecture
+    description: Buildings, structures and the classical language of architecture.
+
+problems:
+  - key: art.great-wave
+    type: mcq
+    tags: [tag.painting]
+    prompt: |
+      ![Woodblock print of a towering, curling wave over long narrow boats, with a small snow-capped mountain in the distance](image:art-architecture/p01.jpg)
+
+      Which artist designed this print?
+    payload:
+      choices:
+        - {id: a, text: Katsushika Hokusai}
+        - {id: b, text: Utagawa Hiroshige}
+        - {id: c, text: Kitagawa Utamaro}
+        - {id: d, text: Toshusai Sharaku}
+      correct: [a]
+      shuffle: true
+    explanation: >
+      This is *The Great Wave off Kanagawa*, made around 1831. It opens
+      Hokusai's series *Thirty-six Views of Mount Fuji*, which is why the small
+      mountain matters more than it looks. The series made striking use of
+      Prussian blue.
+    source: "Picture: Hokusai, The Great Wave off Kanagawa, c. 1831. Wikimedia Commons, \"Tsunami by hokusai 19th century.jpg\" (Metropolitan Museum of Art). Public domain."
+
+  - key: art.starry-night
+    type: cloze
+    tags: [tag.painting]
+    prompt: |
+      ![Painting of a swirling night sky with bright stars and a crescent moon over a village, with a tall dark tree in front](image:art-architecture/p02.jpg)
+
+      This was painted in June 1889 by Vincent van {{painter}}.
+    payload:
+      blanks:
+        - {id: painter, accepted: [Gogh], max_edits: 1}
+    explanation: >
+      *The Starry Night* shows the view from the artist's window at the asylum in
+      Saint-Rémy-de-Provence, with an imagined village added. It has been at the
+      Museum of Modern Art in New York since 1941.
+    source: "Picture: Vincent van Gogh, The Starry Night, 1889. Wikimedia Commons, \"Van Gogh - Starry Night - Google Art Project.jpg\". Public domain."
+
+  - key: art.tronie
+    type: open
+    tags: [tag.painting]
+    prompt: |
+      ![Painting of a young woman looking over her shoulder, wearing a blue and yellow head wrap and a large drop-shaped earring](image:art-architecture/p03.jpg)
+
+      This picture is a *tronie* rather than a portrait. What is a tronie, and who painted this one?
+    payload:
+      reference_answer: >
+        A tronie is a Dutch seventeenth-century study of a head, a type or an
+        expression, not meant as the likeness of a particular sitter. This one is
+        by Johannes Vermeer.
+      rubric:
+        - A study of a head, face or character type
+        - Not a commissioned likeness of a particular person
+        - Johannes Vermeer
+    explanation: >
+      *Girl with a Pearl Earring* dates from about 1665 and has been in the
+      Mauritshuis in The Hague since 1902.
+    source: "Picture: Johannes Vermeer, Girl with a Pearl Earring, c. 1665. Wikimedia Commons, \"1665 Girl with a Pearl Earring.jpg\" (Mauritshuis). Public domain."
+
+  - key: art.grande-jatte
+    type: mcq
+    tags: [tag.painting]
+    prompt: |
+      ![Painting of many people resting and strolling in a sunny park beside water, with parasols, dogs and a monkey](image:art-architecture/p04.jpg)
+
+      This large canvas is a leading example of which technique?
+    payload:
+      choices:
+        - {id: a, text: Pointillism}
+        - {id: b, text: Sfumato}
+        - {id: c, text: Fresco}
+        - {id: d, text: Grisaille}
+      correct: [a]
+      shuffle: true
+    explanation: >
+      Georges Seurat painted *A Sunday Afternoon on the Island of La Grande
+      Jatte* between 1884 and 1886, building it from small separate touches of
+      colour. It is a founding work of Neo-Impressionism and hangs in the Art
+      Institute of Chicago.
+    source: "Picture: Georges Seurat, A Sunday Afternoon on the Island of La Grande Jatte, 1884-1886. Wikimedia Commons, \"Georges Seurat - A Sunday on La Grande Jatte -- 1884 - Google Art Project.jpg\". Public domain."
+
+  - key: art.impression-sunrise
+    type: cloze
+    tags: [tag.painting]
+    prompt: |
+      ![Loosely brushed painting of a misty harbour with small boats on the water and an orange sun](image:art-architecture/p05.webp)
+
+      Claude Monet painted this view of the port of {{port}} in 1872. Its title
+      gave the movement called {{movement}} its name.
+    payload:
+      blanks:
+        - {id: port, accepted: [Le Havre], max_edits: 1}
+        - {id: movement, accepted: [Impressionism, Impressionist, Impressionists], max_edits: 1}
+    explanation: >
+      *Impression, Sunrise* was shown in Paris in April 1874. The critic Louis
+      Leroy seized on its title to mock the exhibitors as "Impressionists", and
+      the name stuck. The painting is in the Musée Marmottan Monet.
+    source: "Picture: Claude Monet, Impression, Sunrise, 1872. Wikimedia Commons, \"Monet - Impression, Sunrise.jpg\". Public domain."
+
+  - key: art.las-meninas
+    type: open
+    tags: [tag.painting]
+    prompt: |
+      ![Painting of a large dim room where a small girl in a pale dress stands among attendants and a dog, beside a painter at a tall canvas, with a mirror and an open doorway behind](image:art-architecture/p06.jpg)
+
+      Whose reflection appears in the mirror on the back wall, and what does that suggest about the scene?
+    payload:
+      reference_answer: >
+        The mirror shows King Philip IV of Spain and Queen Mariana. It suggests
+        that they are where the viewer stands, in front of the group, perhaps as
+        the subjects of the canvas the painter is working on.
+      rubric:
+        - The king and queen (Philip IV and Mariana)
+        - They seem to stand where the viewer stands, outside the picture
+    explanation: >
+      Diego Velázquez painted *Las Meninas* in 1656 and included himself at the
+      easel. The girl is the Infanta Margaret Theresa. The painting is in the
+      Prado in Madrid.
+    source: "Picture: Diego Velázquez, Las Meninas, 1656. Wikimedia Commons, \"Las Meninas, by Diego Velázquez, from Prado in Google Earth.jpg\". Public domain."
+
+  - key: art.arnolfini
+    type: mcq
+    tags: [tag.painting]
+    prompt: |
+      ![Painting of a man in a large dark hat and a woman in a green dress holding hands in a furnished room, with a chandelier, a round mirror and a small dog](image:art-architecture/p07.jpg)
+
+      Who signed and dated this double portrait in 1434?
+    payload:
+      choices:
+        - {id: a, text: Jan van Eyck}
+        - {id: b, text: Rogier van der Weyden}
+        - {id: c, text: Hans Memling}
+        - {id: d, text: Hieronymus Bosch}
+      correct: [a]
+      shuffle: true
+    explanation: >
+      The *Arnolfini Portrait* is painted in oil on oak and is in the National
+      Gallery, London. The convex mirror on the far wall reflects the room from
+      behind, including two figures in the doorway.
+    source: "Picture: Jan van Eyck, The Arnolfini Portrait, 1434. Wikimedia Commons, \"Van Eyck - Arnolfini Portrait.jpg\" (National Gallery, London). Public domain."
+
+  - key: art.birth-of-venus
+    type: mcq
+    tags: [tag.painting]
+    prompt: |
+      ![Painting of a nude woman standing on a giant scallop shell at the shore, with two winged figures blowing towards her on one side and a woman holding out a cloak on the other](image:art-architecture/p08.jpg)
+
+      Which of these are true of this painting? Choose all that apply.
+    payload:
+      choices:
+        - {id: a, text: It is painted in tempera on canvas}
+        - {id: b, text: It hangs in the Uffizi in Florence}
+        - {id: c, text: It is a fresco on a chapel wall}
+        - {id: d, text: It was painted in the seventeenth century}
+      correct: [a, b]
+      multiple: true
+      shuffle: true
+    explanation: >
+      Sandro Botticelli's *The Birth of Venus* was probably painted in the
+      mid-1480s. Canvas was then a cheaper support than wood panel and was
+      becoming popular for pictures made for country villas.
+    source: "Picture: Sandro Botticelli, The Birth of Venus, mid-1480s. Wikimedia Commons, \"Sandro Botticelli - La nascita di Venere - Google Art Project - edited.jpg\". Public domain."
+
+  - key: art.wanderer
+    type: cloze
+    tags: [tag.painting]
+    prompt: |
+      ![Painting of a man in a dark coat, seen from behind, standing on a rocky peak above a sea of fog](image:art-architecture/p09.webp)
+
+      German has a word for a figure shown from behind like this: a
+      {{term}} (literally "back figure"). The painting is a key work of the
+      {{movement}} movement.
+    payload:
+      blanks:
+        - {id: term, accepted: [Rückenfigur, Rueckenfigur, Ruckenfigur], max_edits: 1}
+        - {id: movement, accepted: [Romantic, Romanticism], max_edits: 1}
+    explanation: >
+      *Wanderer above the Sea of Fog*, of about 1818, is attributed to Caspar
+      David Friedrich. The viewer looks with the figure as much as at him. It is
+      in the Hamburger Kunsthalle.
+    source: "Picture: Caspar David Friedrich, Wanderer above the Sea of Fog, c. 1818. Wikimedia Commons, \"Caspar David Friedrich - Wanderer above the sea of fog.jpg\". Public domain."
+
+  - key: art.night-watch
+    type: mcq
+    tags: [tag.painting]
+    prompt: |
+      ![Painting of a crowd of armed men in deep shadow, led by a man in black with a red sash beside a man in pale yellow, with a drummer at the right](image:art-architecture/p10.jpg)
+
+      What kind of group does this portrait show?
+    payload:
+      choices:
+        - {id: a, text: A civic militia company}
+        - {id: b, text: A guild of surgeons}
+        - {id: c, text: The officers of a royal court}
+        - {id: d, text: The crew of a warship}
+      correct: [a]
+      shuffle: true
+    explanation: >
+      Rembrandt finished it in 1642: the company of Captain Frans Banninck Cocq.
+      The familiar title, *The Night Watch*, is later. A dark varnish made it
+      look like a night scene until the varnish was removed in the 1940s.
+    source: "Picture: Rembrandt, The Night Watch, 1642. Wikimedia Commons, \"The Night Watch - HD.jpg\" (Rijksmuseum). Public domain."
+
+  - key: art.pantheon
+    type: open
+    tags: [tag.architecture, tag.painting]
+    prompt: |
+      ![Painting of the inside of a vast round hall under a coffered dome with a circular opening to the sky, with people on a patterned marble floor](image:art-architecture/p11.jpg)
+
+      Which ancient building in Rome is this, and what is remarkable about its dome?
+    payload:
+      reference_answer: >
+        The Pantheon, completed under the emperor Hadrian. Its coffered concrete
+        dome is still the largest unreinforced concrete dome in the world. It is
+        lit by an open oculus, and the height to the oculus equals the diameter
+        of the interior, about 43 metres.
+      rubric:
+        - The Pantheon
+        - An unreinforced concrete dome, still the largest of its kind
+        - An open oculus at the top
+        - Height and diameter are equal
+    explanation: >
+      The painting is by Giovanni Paolo Panini, from about 1734. The building
+      has been a church since 609.
+    source: "Picture: Giovanni Paolo Panini, Interior of the Pantheon, Rome, c. 1734. Wikimedia Commons, \"Giovanni Paolo Panini - Interior of the Pantheon, Rome - Google Art Project.jpg\". Public domain."
+
+  - key: art.capital-ionic
+    type: mcq
+    tags: [tag.architecture]
+    prompt: |
+      ![Engraving of the top of a fluted column, with a large spiral scroll on each side and a band of egg-shaped ornament between them](image:art-architecture/p16.png)
+
+      Which classical order does this capital belong to?
+    payload:
+      choices:
+        - {id: a, text: Ionic}
+        - {id: b, text: Doric}
+        - {id: c, text: Corinthian}
+        - {id: d, text: Tuscan}
+      correct: [a]
+      shuffle: true
+    explanation: |
+      The two spiral scrolls, or *volutes*, mark the Ionic order. Compare the
+      capitals of the five orders, labelled in French:
+
+      ![Engraved plate of column capitals labelled Tuscan, Doric, Ionic, modern Ionic, Corinthian and Composite in French](image:art-architecture/p12.png)
+    source: "Picture: capitals of the orders, plate from the Encyclopédie of Diderot and d'Alembert, 1761. Wikimedia Commons, \"Classical orders from the Encyclopedie.png\". Public domain. The first picture is a detail of the plate."
+
+  - key: art.five-orders
+    type: cloze
+    tags: [tag.architecture]
+    prompt: |
+      The three Greek orders are the Doric; the {{scrolls}}, whose capital has
+      spiral volutes; and the {{leaves}}, whose capital is wrapped in acanthus
+      leaves. The Romans added the ornate Composite and the plain {{plain}}.
+    payload:
+      blanks:
+        - {id: scrolls, accepted: [Ionic], max_edits: 1}
+        - {id: leaves, accepted: [Corinthian], max_edits: 2}
+        - {id: plain, accepted: [Tuscan], max_edits: 1}
+    explanation: |
+      Each order is a system of proportions for the whole of column and
+      entablature, not only a style of capital.
+
+      ![Engraved table of the five orders of architecture, each with its column, base, capital and entablature](image:art-architecture/p13.png)
+    source: "Picture: table of architecture from Ephraim Chambers's Cyclopaedia, volume 1, 1728. Wikimedia Commons, \"Table of architecture, Cyclopaedia, 1728, volume 1.jpg\". Public domain."
+
+  - key: art.eiffel
+    type: mcq
+    tags: [tag.architecture]
+    prompt: |
+      ![Sepia photograph of an unfinished iron lattice tower standing on four curved legs on open ground](image:art-architecture/p14.jpg)
+
+      This photograph was taken in November 1888. For which event was the tower being built?
+    payload:
+      choices:
+        - {id: a, text: "The Exposition Universelle of 1889 in Paris"}
+        - {id: b, text: "The Great Exhibition of 1851 in London"}
+        - {id: c, text: "The World's Columbian Exposition of 1893 in Chicago"}
+        - {id: d, text: "The Exposition Universelle of 1900 in Paris"}
+      correct: [a]
+      shuffle: true
+    explanation: >
+      The Eiffel Tower was built of wrought iron from 1887 to 1889 by Gustave
+      Eiffel's company. Its design is credited to the engineers Maurice Koechlin
+      and Émile Nouguier, with the architect Stephen Sauvestre. It was the
+      tallest structure in the world until 1930.
+    source: "Picture: Louis-Émile Durandelle, The Eiffel Tower: State of the Construction, 23 November 1888. Wikimedia Commons, \"Louis-Emile Durandelle, The Eiffel Tower - State of the Construction, 1888.jpg\" (Getty Open Content). Public domain."
+
+  - key: art.rotonda
+    type: open
+    tags: [tag.architecture]
+    prompt: |
+      ![Engraved cross-section of a symmetrical building with a tall domed hall in the middle, rooms on either side and flights of steps at both ends](image:art-architecture/p15.png)
+
+      This section shows a house begun in 1567 just outside Vicenza. Name it and its architect, and describe what is unusual about its plan.
+    payload:
+      reference_answer: >
+        La Rotonda (Villa Almerico Capra), by Andrea Palladio. The plan is
+        completely symmetrical: a square with a projecting portico on each of its
+        four fronts, around a central circular hall under a dome.
+      rubric:
+        - La Rotonda, or Villa Almerico Capra
+        - Andrea Palladio
+        - Four identical fronts with porticoes around a central domed hall
+    explanation: >
+      The engraving is from Ottavio Bertotti Scamozzi's eighteenth-century survey
+      of Palladio's buildings. The house takes its popular name from its round
+      central hall.
+    source: "Picture: section of La Rotonda from Ottavio Bertotti Scamozzi, Le fabbriche e i disegni di Andrea Palladio, 1776-1783. Wikimedia Commons, \"Palladio Rotonda (23547400).jpg\" (National Library of Poland). Public domain."
+
+  - key: art.barrel-vault
+    type: mcq
+    tags: [tag.architecture]
+    prompt: |
+      ![Animation of a semicircular arch on two walls being extended backwards in a straight line](image:art-architecture/p17.gif)
+
+      What is the roof formed this way called?
+    payload:
+      choices:
+        - {id: a, text: A barrel vault}
+        - {id: b, text: A groin vault}
+        - {id: c, text: A dome}
+        - {id: d, text: A pendentive}
+      correct: [a]
+      shuffle: true
+    explanation: >
+      A barrel (or tunnel) vault is one curve extruded along a distance. Like an
+      arch it pushes outwards, so the walls under it must be thick or
+      buttressed. Two barrel vaults crossing at right angles make a groin vault.
+    source: "Picture: drawn for Quizzotic. CC0 1.0."
+
+quizzes:
+  - key: quiz.art-architecture
+    title: A walk through art and architecture
+    description: Paintings, prints and buildings, told apart by looking.
+    problems:
+      - art.great-wave
+      - art.capital-ionic
+      - art.impression-sunrise
+      - art.pantheon
+      - art.barrel-vault
+      - art.arnolfini
+      - art.night-watch
+      - art.eiffel
