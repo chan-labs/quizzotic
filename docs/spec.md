@@ -19,7 +19,7 @@ Quizzotic is an open-source, self-hostable spaced-repetition quiz service: human
 **Non-goals for v1**
 
 - Native mobile apps, offline sync, or push notifications.
-- Media in problems beyond Markdown text and links (no image upload, audio, or LaTeX rendering pipeline).
+- Media in problems beyond Markdown text, links and uploaded images (no SVG, audio, video, or LaTeX rendering pipeline). Images arrive after v1.0, in M11.
 - Organizations, sharing problem banks between users, or roles beyond owner.
 - LLM grading of open-ended answers (self-grading only).
 - Importers for Anki or other formats.
@@ -31,16 +31,16 @@ Seven rules decide every ambiguous choice in the specs below.
 1. **Spec-first.** `api/openapi.yaml` is the contract. Server handlers are checked against it in CI, and the CLI and MCP server are driven by it at runtime.
 2. **The attempt log is the source of truth.** Attempts are append-only. Card state and tag mastery are projections that can be dropped and rebuilt at any time.
 3. **Stdlib-first, with named exceptions.** Go standard library for HTTP, routing, templates, crypto and JSON. Each third-party dependency needs a one-line justification in `docs/dependencies.md`.
-4. **Pluggable by interface, selected by config.** Storage and identity are Go interfaces with one implementation chosen in config. No plugin loading at runtime.
+4. **Pluggable by interface, selected by config.** Storage, identity and the image bucket are Go interfaces with one implementation chosen in config. No plugin loading at runtime.
 5. **Humans answer, agents curate.** Enforced by token scopes, not convention: no agent credential can carry `attempts:write`.
-6. **Owner-scoped data.** Every problem, quiz, tag and attempt belongs to exactly one user. An agent always acts within one user's scope.
+6. **Owner-scoped data.** Every problem, quiz, tag, image and attempt belongs to exactly one user. An agent always acts within one user's scope.
 
-7) **Layered, feature-sliced modules.** Code is grouped by feature (auth, problems, tags, quizzes, attempts, review, metrics), and each feature has three layers:
+7) **Layered, feature-sliced modules.** Code is grouped by feature (auth, problems, images, tags, quizzes, attempts, review, metrics), and each feature has three layers:
    - **Handler** — HTTP only: decode, validate against the spec, call the service, encode. No business rules, no SQL.
    - **Service** — business rules and transaction boundaries. No `net/http`, no SQL.
    - **Repo** — a persistence interface owned by the feature, implemented once per store backend.
 
-Dependencies point one way: handler → service → repo interface. Features call each other only through their services, never through another feature's repo. Pure algorithms (`fsrs`, `grading`) are leaf packages with no I/O. The web UI, CLI and MCP are adapters over the same services or API, never a second copy of the rules.
+Dependencies point one way: handler → service → repo interface. Features call each other only through their services, never through another feature's repo. Pure algorithms (`fsrs`, `grading`, `imagefile`) are leaf packages with no I/O. The web UI, CLI and MCP are adapters over the same services or API, never a second copy of the rules.
 
 ```text
 internal/problems/
@@ -58,7 +58,7 @@ One binary, `quizzotic`, with subcommands: `quizzotic serve` runs the web UI and
 
 &#91;embedded content: Recall architecture · 3 clients, 3 interfaces, 1 core, 1 store interface\]
 
-Every request passes the same auth layer and core; only the store implementation and the IdP change with config.
+Every request passes the same auth layer and core; only the store implementation, the IdP and the image bucket change with config.
 
 | Package | Responsibility |
 | --- | --- |
@@ -68,6 +68,7 @@ Every request passes the same auth layer and core; only the store implementation
 | `internal/domain` | Shared primitives only: IDs (UUIDv7), actor, clock |
 | `internal/auth` | Feature: OIDC discovery, JWKS, JWT verify, sessions, client classification, scopes |
 | `internal/problems` | Feature: problems and versions |
+| `internal/images` | Feature: image upload, serving, references, quota, garbage collection |
 | `internal/tags` | Feature: tags, aliases, tag operations (rename, merge, split) |
 | `internal/quizzes` | Feature: quizzes and items |
 | `internal/attempts` | Feature: answer flow and rating window; calls `grading` |
@@ -75,6 +76,8 @@ Every request passes the same auth layer and core; only the store implementation
 | `internal/metrics` | Feature: mastery projection, snapshots, history |
 | `internal/grading` | Leaf: per-type graders, answer normalization |
 | `internal/fsrs` | Leaf: FSRS-6, pure functions |
+| `internal/imagefile` | Leaf: image type detection, limits, metadata stripping |
+| `internal/bucket` | `Bucket` interface (put, get, delete) and its S3-compatible client |
 | `internal/store` | `Store` composes every feature's `Repo`; `sqlite/`, `postgres/`, `storetest/` conformance suite |
 | `internal/web` | Adapter: `html/template` pages over feature services |
 | `internal/openapi` | Embedded spec, operation index used by CLI and MCP |
@@ -91,7 +94,7 @@ Every request passes the same auth layer and core; only the store implementation
 - `github.com/yuin/goldmark` — Markdown rendering for prompts and explanations, with raw HTML disabled.
 - `go.opentelemetry.io/otel` (+ SDK and `contrib/exporters/autoexport`) — tracing that honors the standard `OTEL_*` environment variables.
 
-JWT verification (RS256, ES256, EdDSA), JWKS fetching, PKCE, sessions and routing (Go 1.22+ `ServeMux` patterns) are written on the standard library.
+JWT verification (RS256, ES256, EdDSA), JWKS fetching, PKCE, sessions, routing (Go 1.22+ `ServeMux` patterns), the S3 client (SigV4 request signing) and image file parsing are written on the standard library.
 
 ## Domain model
 
@@ -116,6 +119,8 @@ The problem is the unit of learning; a card is one user's scheduling state for o
 | ProblemTag | problem\_id, tag\_id | Tags attach to the problem, not a version |
 | Quiz | id, owner\_id, title, description, status, created\_by | An authored, ordered set of problems |
 | QuizItem | quiz\_id, problem\_id, position |  |
+| Image | id, owner\_id, sha256, media\_type, bytes, width, height, frames, state (pending, ready, deleting), unreferenced\_since, created\_by, created\_at | Immutable; the file itself is in the bucket. See Images |
+| ImageRef | image\_id, problem\_id, version | Which versions use an image; written with the version, removed when a deletion releases it |
 
 **Learning**
 
@@ -155,6 +160,60 @@ The earlier boolean `case_sensitive` is replaced by `match`. It is still accepte
 4. If no rating was sent, the client may set it once with `POST /attempts/{id}/rating` within 15 minutes. After that, the default rating stands. For `open`, a rating is required in step 2 or the attempt stays unscheduled until rated.
 
 **Validation on create**: MCQ needs ≥ 2 choices and ≥ 1 correct; single-answer MCQ needs exactly 1 correct. Cloze markers and `blanks` must match one-to-one, each blank with ≥ 1 accepted answer. Open needs a non-empty reference answer.
+
+## Images
+
+Prompts, explanations and reference answers can show images uploaded to Quizzotic. Files live in a private, S3-compatible bucket the operator configures. With no bucket configured, upload is off and answering, authoring and scheduling work as before.
+
+**Syntax.** `![Recall falling over 30 days](image:<image id>)`. Alt text is required.
+
+- References are found with the same Markdown parser that renders the page, so one inside a code block does not count.
+- Creating or editing a problem returns 422 when an `image:` reference has empty alt text, or is unknown or belongs to another user (the same error for both). In a cloze prompt, a marker inside any image's alt text is also a 422, because no blank could be shown there.
+- MCQ choices and rubric points are plain text, so they cannot hold images.
+- An image with any other destination, such as an external URL, is accepted but rendered as a link with its alt text, or its URL if that is empty. Quizzotic never fetches it, and the Content-Security-Policy stays `default-src 'self'`.
+- Duplicate check compares alt text and ignores image IDs.
+
+**Answers must not leak.** Alt text in a prompt is visible before answering, so it describes what is drawn, not what it means; the editor and the MCP hints say so. File names are never stored or returned. Images in the explanation or reference answer are not in the prompt view.
+
+**Upload.** `POST /images` takes one file and returns the image's ID, type, size and dimensions. Two body forms:
+
+| Body | Limit | For |
+| --- | --- | --- |
+| The raw file | `images.max_bytes` (default 5 MiB) | Web editor, CLI, scripts |
+| JSON `{"data": "<base64>"}` | The usual 1 MiB body, so about 750 KB of image | MCP |
+
+Only the raw form is exempt from the 1 MiB body limit, and it gets a longer read timeout. `Idempotency-Key` works on both. Uploading a file its owner already has returns the existing image, restarts its 72-hour grace period (below) and writes the file to the bucket again, so retries are safe and a lost file can be restored. An image already being deleted is not reused; the upload gets a new ID.
+
+**Checks.** The type is detected from the bytes: PNG, JPEG, WebP or GIF, else 415. A file over the byte limit is 413. These are 422:
+
+- a side over 4,096 pixels;
+- a GIF over 200 frames, or over 100 million pixels across all frames;
+- animation in a PNG or WebP;
+- a truncated or malformed file, including a bad PNG checksum.
+
+Quizzotic reads the file's structure but never decodes its pixels, so a decompression bomb cannot exhaust the server. It rewrites the file with only the parts needed to display it. That drops EXIF (including location), XMP, comments and trailing data, and keeps the color profile, the orientation value and GIF looping. The hash, size and quota use the rewritten file.
+
+**Quota.** Each user may store `images.quota_bytes` (default 500 MiB), counting every image not yet deleted. An upload that would exceed it is refused with 409; the check and the new row are one transaction, locked per user. Lowering a limit never removes images. Only deleting problems frees space, once their images are collected.
+
+**Serving.** `GET /images/{id}/content` checks the owner, then streams the file from the bucket through Quizzotic; another user's image is 404. Responses carry the detected `Content-Type`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cross-Origin-Resource-Policy: same-origin`, an ETag, and `Cache-Control: private, no-cache`, so every reuse repeats the owner check but not the download.
+
+**Animated GIFs** have a Pause/Play button. With `prefers-reduced-motion` they start still. The still is the GIF's first frame, cut from the file on request (`?still=true`, ignored for other images), not a second stored object.
+
+**References and garbage collection.** ImageRef rows are written in the same transaction as the version they belong to. Every version of a problem keeps its images, including old and archived ones. Deleting the problem releases them all, answered or not, because the app never shows a deleted problem; its attempts stay. (An export keeps a deleted problem's text, but not images already collected.) There is no separate way to delete an image. A periodic job, run per owner, deletes images that have had no reference for 72 hours, counted from upload (or the latest repeat upload) or from the last release.
+
+**Database and bucket.** The database decides what exists; the bucket only holds files, under `<prefix><owner id>/<image id>`.
+
+- Upload saves the row as `pending`, writes the file, then marks the row `ready`. Only `ready` images can be referenced. A retry finishes a `pending` row.
+- Collection marks the row `deleting`, deletes the file, then deletes the row. A failed step is retried on the next run. `pending` rows whose latest upload attempt is over an hour old are collected the same way, and bucket writes time out well before that, so a crashed upload leaves no stray file.
+- Saving a reference and marking an image `deleting` both lock the image row, and collection checks references and age again under that lock, so an image in use is never collected.
+
+**When something is missing**
+
+| Situation | Result |
+| --- | --- |
+| Bucket unreachable | Upload and content return 503. Pages load and show alt text; answering is unaffected |
+| File missing from the bucket | Content returns 404 and the server logs an error; the page shows alt text |
+| No bucket configured, or removed later | Upload and content return 501; collection pauses. Rows and references stay, so restoring the setting restores the images |
 
 ## Scheduling and review sessions
 
@@ -265,7 +324,7 @@ Pocket ID supports [Client ID Metadata Documents](https://pocket-id.org/docs/gui
 
 ## REST API surface
 
-The API lives under `/api/v1`, speaks JSON, and is fully described by `api/openapi.yaml` (OpenAPI 3.1). Every operation has a stable `operationId` and an `x-quizzotic-scopes` list, which the CLI and MCP generators read.
+The API lives under `/api/v1`, speaks JSON (except image files and the export archive), and is fully described by `api/openapi.yaml` (OpenAPI 3.1). Every operation has a stable `operationId` and an `x-quizzotic-scopes` list, which the CLI and MCP generators read.
 
 **Conventions**
 
@@ -287,6 +346,7 @@ The API lives under `/api/v1`, speaks JSON, and is fully described by `api/opena
 | Sessions | `POST /sessions`; `GET /sessions/{id}`; `GET /sessions/{id}/next`; `POST /sessions/{id}/complete` | `sessions:write` |
 | Attempts | `POST /attempts`; `GET /attempts`; `GET /attempts/{id}`; `POST /attempts/{id}/rating` | `attempts:*` |
 | Cards | `GET /cards?due_before=&tag=`; `GET /cards/{problem_id}` | `attempts:read` |
+| Images | `GET`, `POST /images`; `GET /images/{id}`; `GET /images/{id}/content` | `problems:*` |
 | Metrics | `GET /metrics/overview`, `/metrics/tags`, `/metrics/tags/{tag}/history`, `/metrics/problems` | `metrics:read` |
 | Admin | `POST /admin/rebuild` | human only |
 
@@ -303,17 +363,18 @@ The website is for humans answering and approving; the CLI is for humans and scr
 | Today | Cards due, new-card budget left, Start review |
 | Review | One problem at a time. Keys: 1–9 pick a choice, Enter submits, 1–4 rate, Space reveals the reference for open problems |
 | Drafts inbox | Agent and human drafts with bulk Publish / Discard and inline edit |
-| Problems | Filterable list; type-specific editor with live preview |
+| Problems | Filterable list; type-specific editor with live preview. With a bucket configured, images are added by file picker, paste or drop; the editor asks for alt text |
 | Quizzes | List, edit items by drag or position, Start quiz |
 | Tags | Mastery table, rename, merge, split wizard, pending tag operations to approve |
 | Metrics | Overview, due-load forecast, per-tag history charts as server-rendered SVG |
-| Settings | Desired retention, daily limits, time zone, rollover hour |
+| Settings | Desired retention, daily limits, time zone, rollover hour; image storage used |
 
 **CLI** — `quizzotic <resource> <action>`, derived from each operation's OpenAPI tag and `operationId` (`problems.create` → `quizzotic problems create`).
 
 - Path parameters are positional arguments; query parameters are flags.
 - Request bodies come from `--data @file.json`, `--data -` (stdin), or repeated `--set key=value`.
 - Output is JSON by default; `--output table` uses the operation's `x-quizzotic-cli-columns`.
+- Operations with a binary body or response take `--file` (`quizzotic images create --file curve.png`) and `--out`. `quizzotic review` shows an image as its alt text and URL.
 - `quizzotic login` runs PKCE loopback (or device flow when the issuer advertises it) with the CLI client ID; `quizzotic login --agent` does the same with an agent client ID and stores those credentials separately. Both live in `~/.config/quizzotic/credentials.json` (mode 0600). `QUIZZOTIC_TOKEN` can supply an IdP access token for scripts.
 - Two hand-written commands sit beside the generated ones: `quizzotic review` (interactive terminal review loop) and `quizzotic serve` / `quizzotic admin`.
 
@@ -322,6 +383,7 @@ The website is for humans answering and approving; the CLI is for humans and scr
 - One tool per operation marked `x-quizzotic-mcp: true`. Tool name = `operationId` with dots replaced by underscores; input schema = path, query and body schemas merged; description from the operation's summary and description.
 - Never exposed: session and attempt writes, admin.
 - Tool descriptions for create and similar-check carry authoring guidance (check for duplicates first, default to `draft`, always tag) maintained in the spec under `x-quizzotic-mcp-hint`.
+- `images_create` takes base64, which the model must write out token by token. Its hint asks for small, few-color PNGs (under about 50 KB) and points agents that have a shell to `quizzotic images create --file`. Image content is not a tool.
 
 ## Storage abstraction
 
@@ -336,6 +398,8 @@ Storage is one Go interface, `store.Store`, with SQLite as the default and Postg
 - **Driver selection**: the scheme of `storage.url` picks the backend — `sqlite://path/to/file.db` or `postgres://user:pass@host/db` (`postgresql://` is accepted as an alias). An unknown scheme refuses to start.
 - **Seeding**: `quizzotic admin seed <file>` and `storage.seed` (applied on start) load tags, problems and quizzes from YAML. Every item has a stable `key`, so re-running updates in place instead of duplicating. Seeded rows belong to `--owner` (default: the only user), are recorded with actor kind `system`, and are `live` unless the file says `draft`. Built-in packs are embedded and referenced as `builtin:<name>`. On start, `storage.seed` applies only when the store has exactly one user; with none or several it logs a warning and skips, and starting is not an error. A fresh instance has no users until the first sign-in, so seeding runs on the next restart after that, or at once with `quizzotic admin seed <file|builtin:name> --owner <user id>` (`--owner` may be omitted while there is exactly one user). Looking up the sole user and writing as the `system` actor are deliberate, narrow exceptions to the rule that every repo call carries the owner ID: they exist so operator tooling can seed without a signed-in principal, and seeded rows still belong to a single owner.
 - **Starter pack**: `builtin:fsrs-basics` ships about 40 problems on spaced repetition and FSRS — the forgetting curve, stability, difficulty, retrievability, ratings, desired retention — plus how to use Quizzotic. It also serves as the end-to-end test fixture.
+- **Images in seed files**: seed Markdown names an image file next to the YAML, `![alt](image:great-wave.jpg)`; a path that leaves that folder is refused. Before its transaction, seeding uploads the files of new or changed problems like any other image, and stores the image IDs in their place; unchanged and deleted problems upload nothing. The file's bytes count as part of the problem, so a changed picture updates it; the stored digests of problems without images do not change. When a pack's images cannot be uploaded for any reason (no bucket, a bucket error, the quota or a size limit), `storage.seed` skips that whole pack with a warning, applies the others and tries again on the next start; `admin seed` fails. An invalid pack, including one whose image file is missing, still stops the start.
+- **Art and architecture pack**: `builtin:art-architecture` ships about 15 problems on art and architectural history, across all three types, with images in prompts and explanations. It covers every image format, including one animated GIF, so it doubles as the test fixture for images. Its pictures are embedded in the binary (3 MB at most), and must be public domain or CC0, with the origin in each problem's `source`. It is opt-in: the default `storage.seed` does not list it. `mise run dev` loads it after its automatic sign-in; the compose example lists it in `storage.seed`, so it loads on the first restart after sign-in. `builtin:fsrs-basics` stays free of images, so it works without a bucket.
 - **Conformance suite**: `storetest.Run(t, newStore)` runs the same behavioral tests against each backend. CI runs SQLite always and Postgres in a service container.
 
 ## Configuration
@@ -370,6 +434,16 @@ auth:
           kind: "agent"
           acts_for: "<issuer sub of the human>"
           allowed_scopes: ["problems:read", "problems:write", "tags:read", "tags:write", "metrics:read"]
+images:
+  bucket: ""                   # empty: image upload is off
+  endpoint: "https://s3.example.com"   # Cloudflare R2: https://<account id>.r2.cloudflarestorage.com
+  region: "us-east-1"          # Cloudflare R2: auto
+  path_style: true             # false for virtual-hosted buckets
+  prefix: ""                   # optional key prefix
+  access_key_id: ""            # set both keys via env
+  secret_access_key: ""
+  max_bytes: 5242880           # per image; at most 20 MiB
+  quota_bytes: 524288000       # per user
 scheduling:
   desired_retention: 0.90
   learning_steps: ["1m", "10m"]
@@ -387,6 +461,8 @@ logging:
 
 Scheduling values here are instance defaults; each user can override them in Settings, stored on the user row. `scheduling.default_timezone` is an IANA zone name (validated at start; an unknown name refuses to start) and applies to every user who has not set a time zone of their own. Operators can change it whenever they like by editing the config and restarting. It is resolved when a user's settings are read, so the change takes effect for those users immediately after the restart, moving their study-day boundary (the rollover hour is measured in that zone) and so what counts as "today" for session limits, due-load and activity charts, and the day a new mastery snapshot is filed under. It does not change users who have set their own time zone (including everyone who has saved the Settings page, which stores the displayed zone as their own), and it does not rewrite anything stored: card due times are absolute instants, and existing mastery snapshots keep their dates. `quizzotic admin rebuild --history` re-derives snapshot dates in the current zones.
 
+When `images.bucket` is set, the endpoint, region and both keys are required. The client uses only put, get and delete with standard headers, so any S3-compatible service should work; Garage and Cloudflare R2 are the two it is checked against. The keys need read and write access to that one bucket only. At start the server contacts the bucket only to seed new or changed images, giving up at the first failure or after 30 seconds in total, and `/readyz` ignores the bucket, so an outage never stops reviews. Moving to another bucket means copying the objects first; their keys do not change. Every running instance needs its own bucket or prefix: two instances holding the same data, such as an export imported into a second one, would delete each other's files.
+
 ## Open source and operations
 
 The repository is public from the first commit, so the first milestone includes the files and pipelines a stranger needs to run, trust and contribute to it.
@@ -395,14 +471,15 @@ The repository is public from the first commit, so the first milestone includes 
 - **Repo files**: README with a 5-minute quickstart, CONTRIBUTING (including how to add a store or IdP), SECURITY.md with a private disclosure address, CODE\_OF\_CONDUCT, CHANGELOG, `docs/dependencies.md`, and ADRs in `docs/adr/` for the decisions in this spec.
 - **CI** (GitHub Actions): golangci-lint (includes `go vet` and staticcheck) plus a gofmt/goimports check, `go test -race` on SQLite and Postgres, OpenAPI lint, and a contract test that every route matches the spec and vice versa.
 - **Releases**: semver tags; GoReleaser builds static binaries for linux, darwin and windows on amd64 and arm64, plus a public, multi-arch distroless container image published to GitHub Container Registry on each tag.
-- **Examples**: `deploy/docker-compose.yaml` running the published image with Pocket ID, and a sample `quizzotic.yaml`. The repository ships no environment-specific manifests: operators run the published image with their own configuration.
+- **Examples**: `deploy/docker-compose.yaml` running the published image with Pocket ID and a Garage container as the image bucket (persistent, reachable only inside the compose network), and a sample `quizzotic.yaml`. `mise run dev` also starts a bucket: Garage when Docker is available, otherwise a small standard-library stand-in, as it does for the OIDC issuer. The repository ships no environment-specific manifests: operators run the published image with their own configuration.
 - **Observability**: `log/slog` structured logs with request IDs, `/healthz` (process up) and `/readyz` (store reachable, JWKS loaded), and optional Prometheus text-format `/metrics` written with the standard library.
-- **Data ownership**: `GET /api/v1/export` and `quizzotic admin export` dump all of a user's data as JSON; `quizzotic admin import` restores it. Self-hosters need a way out.
-- **Tracing**: OpenTelemetry middleware creates a server span per request, child spans for store calls and IdP calls, and puts trace and span IDs in every log line. Configuration comes only from the standard environment variables (`OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_TRACES_SAMPLER`, `OTEL_RESOURCE_ATTRIBUTES`, `OTEL_SDK_DISABLED`); with none set, tracing is a no-op.
+- **Data ownership**: `GET /api/v1/export` and `quizzotic admin export` dump all of a user's data; `quizzotic admin import` restores it. Self-hosters need a way out. The export is always a ZIP (format version 2), with or without a bucket: `export.json`, read from one database snapshot and including the rows of `ready` images and their references; `images/<image id>`; and `missing.json`, which lists image files that could not be read. If the configured bucket is unreachable at the start, `GET /export` returns 503. An incomplete `admin export` keeps the file, warns and exits non-zero.
+- **Import** also accepts version 1 exports (plain JSON). Image rows and references are restored as stored. Each file must match its recorded hash and pass the upload checks, but not the size limit or quota, and is written to the bucket before the database commits; a failed import can leave files there, which a rerun overwrites. An archive with image files needs a bucket, or `--without-images`. An image whose file is missing or skipped shows its alt text until the same file is uploaded again. With `--storage-url`, `admin export`, `admin import` and `admin seed` read the bucket settings from the environment.
+- **Tracing**: OpenTelemetry middleware creates a server span per request, child spans for store, bucket and IdP calls, and puts trace and span IDs in every log line. Configuration comes only from the standard environment variables (`OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_TRACES_SAMPLER`, `OTEL_RESOURCE_ATTRIBUTES`, `OTEL_SDK_DISABLED`); with none set, tracing is a no-op.
 
 ## Milestones
 
-Eleven milestones, built in order: M0–M9 deliver v1.0, and M10 fits FSRS parameters once real review data exists. They are ordered so you can review real problems in the web UI after M5 and have agents authoring them after M6. Each milestone is a Todoist section; each task links back to the spec section it implements.
+Twelve milestones: M0–M9, built in order, deliver v1.0; M10 fits FSRS parameters once real review data exists; M11 adds images and does not depend on M10. They are ordered so you can review real problems in the web UI after M5 and have agents authoring them after M6. Each milestone is a Todoist section; each task links back to the spec section it implements.
 
 | # | Milestone | Delivers | Exit criteria |
 | --- | --- | --- | --- |
@@ -417,6 +494,7 @@ Eleven milestones, built in order: M0–M9 deliver v1.0, and M10 fits FSRS param
 | M8 | Tag evolution | Tag operations: rename, merge, split, propose/apply/reject/revert, split wizard, approvals queue | Merge and split without changing total attempt history |
 | M9 | Postgres and v1.0 | Postgres store passing the suite, export/import, GoReleaser, public container image, compose example, docs | v1.0.0 tagged; a stranger runs it from the README in 5 minutes |
 | M10 | FSRS parameter fitting | Go port of the FSRS optimizer checked against the reference on exported logs, quizzotic admin fit (≥ 1,000 reviews), held-out log-loss comparison, per-user parameters, opt-in apply with card recompute, fit status in Settings | Fitted parameters beat the defaults on your own held-out reviews before they are applied |
+| M11 | Images | Bucket client and config, image checks, upload and serving, references, quota, garbage collection, web editor and rendering, CLI and MCP upload, ZIP export/import, local bucket for compose and dev, images in seed files, art and architecture pack | The art and architecture pack can be reviewed in the browser from the compose example and against a Cloudflare R2 bucket; a person in the editor and an agent over MCP each add an image to a problem and both show in review; an export restores them into an empty instance; an unreferenced image is collected and a referenced one is not; another user gets 404; with no bucket configured, everything but images and the export format works as before |
 
 ## Open questions
 
