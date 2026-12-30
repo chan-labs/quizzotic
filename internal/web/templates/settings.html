@@ -26,5 +26,10 @@
   </label>
   <button type="submit">Save</button>
 </form>
+{{with .Images}}<section class="image-storage" aria-labelledby="image-storage-title">
+  <h2 id="image-storage-title">Image storage</h2>
+  {{if .Enabled}}<p>{{.Used}} of {{.Quota}} used.</p>
+  {{else}}<p>{{.Used}} used. Image upload is not configured on this server.</p>{{end}}
+</section>{{end}}
 {{end}}
 {{end}}

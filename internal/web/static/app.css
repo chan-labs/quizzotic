@@ -126,3 +126,9 @@ main label:not(.choice) > :is(input[type="checkbox"], input[type="radio"]) { pos
   table, button { overflow-wrap: normal; }
   main pre { white-space: pre-wrap; }
 }
+/* Uploaded images. The width and height attributes reserve the space;
+   max-width above keeps a large one inside the page. */
+.gif-toggle { display: block; margin: 0.25rem 0; }
+.image-missing { font-style: italic; color: var(--muted); }
+img.qz-image { vertical-align: middle; }
+.image-storage { margin-top: 2rem; }

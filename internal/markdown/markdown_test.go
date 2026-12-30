@@ -62,11 +62,12 @@ func TestImages(t *testing.T) {
 		// What is found is what the page shows: the same number of <img> tags,
 		// but for an image flattened into another's alt text.
 		var page bytes.Buffer
-		if err := markdown.Convert([]byte(c.src), &page); err != nil {
+		anyRef := func(ref string) (markdown.Image, bool) { return markdown.Image{Source: "/content/" + ref}, true }
+		if err := markdown.Render([]byte(c.src), &page, anyRef); err != nil {
 			t.Fatal(err)
 		}
-		n := strings.Count(page.String(), `<img src="`)
-		if name != "nested" && name != "external" && n != len(c.want) {
+		n := strings.Count(page.String(), `<img class="qz-image"`)
+		if name != "nested" && n != len(c.want) {
 			t.Errorf("%s: %d references, %d <img> in %q", name, len(c.want), n, page.String())
 		}
 	}
@@ -94,5 +95,48 @@ func TestParseDoesNotRepeat(t *testing.T) {
 	}
 	if !reflect.DeepEqual(doc.Destinations, want) || len(doc.Alts) != 52 {
 		t.Errorf("destinations = %+v, %d alts", doc.Destinations, len(doc.Alts))
+	}
+}
+
+// How a page shows each kind of image.
+func TestRender(t *testing.T) {
+	uploaded := func(ref string) (markdown.Image, bool) {
+		switch ref {
+		case "pic":
+			return markdown.Image{Source: "/c/pic", Width: 20, Height: 40}, true
+		case "gif":
+			return markdown.Image{Source: "/c/gif", Still: "/c/gif?still=true"}, true
+		}
+		return markdown.Image{}, false
+	}
+	for name, c := range map[string]struct{ src, want string }{
+		"uploaded": {`![a "b" <c> &amp; \*d\*](image:pic "T<")`,
+			`<p><img class="qz-image" src="/c/pic" alt="a &quot;b&quot;  &amp; *d*" title="T&lt;" width="20" height="40"></p>`},
+		"animated": {"![g](image:gif)", `<p><picture><source media="(prefers-reduced-motion: reduce)" srcset="/c/gif?still=true">` +
+			`<img class="qz-image" src="/c/gif" alt="g" data-still="/c/gif?still=true"></picture></p>`},
+		"in a link": {"[![x](image:pic)](https://example.com)",
+			`<p><a href="https://example.com"><img class="qz-image" src="/c/pic" alt="x" width="20" height="40"></a></p>`},
+		"no such image": {"![a {{b}}](image:nope)", `<p><span class="image-missing">a &#123;&#123;b}}</span></p>`},
+		"inside alt":    {"![o ![i](image:gif)](image:pic)", `<p><img class="qz-image" src="/c/pic" alt="o i" width="20" height="40"></p>`},
+		"external": {`![a <b>](https://example.com/a.png?x=1&y=2 "t")`,
+			`<p><a href="https://example.com/a.png?x=1&amp;y=2" title="t">a </a></p>`},
+		"external without alt": {"![](https://example.com/{{a}}.png)",
+			`<p><a href="https://example.com/%7B%7Ba%7D%7D.png">https://example.com/&#123;&#123;a}}.png</a></p>`},
+		"external in a link": {"[![badge](https://example.com/b.svg)](https://example.com)",
+			`<p><a href="https://example.com">badge</a></p>`},
+		"external nest": {"![o ![i](https://example.com/i)](https://example.com/o)",
+			`<p><a href="https://example.com/o">o i</a></p>`},
+		"unsafe":                 {"![x](javascript:alert(1))", `<p>x</p>`},
+		"unsafe without alt":     {"![](vbscript:a)", `<p>vbscript:a</p>`},
+		"relative is not loaded": {"![x](/api/v1/images/1/content)", `<p><a href="/api/v1/images/1/content">x</a></p>`},
+		"nothing":                {"![]()", `<p></p>`},
+	} {
+		var page bytes.Buffer
+		if err := markdown.Render([]byte(c.src), &page, uploaded); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimSpace(page.String()); got != c.want {
+			t.Errorf("%s: %q\n got %s\nwant %s", name, c.src, got, c.want)
+		}
 	}
 }
