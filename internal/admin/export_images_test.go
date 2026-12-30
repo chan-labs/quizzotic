@@ -88,6 +88,22 @@ func TestExportAndImportImages(t *testing.T) {
 		t.Error("a failed export replaced the earlier backup")
 	}
 
+	// A failure after writing has begun leaves the earlier backup, and nothing
+	// beside it.
+	half := &outFile{path: full}
+	if _, err := half.Write([]byte("half an archive")); err != nil {
+		t.Fatal(err)
+	}
+	if err := half.close(io.ErrShortWrite); err == nil {
+		t.Error("the failure was lost")
+	}
+	if after, _ := os.ReadFile(full); !bytes.Equal(after, archive) {
+		t.Error("a failure mid-write destroyed the earlier backup")
+	}
+	if parts, _ := filepath.Glob(filepath.Join(dir, ".quizzotic-*")); len(parts) != 0 {
+		t.Errorf("left behind: %v", parts)
+	}
+
 	// A missing file: the archive is kept, the exit status says so.
 	from.Remove(imgs[0].Key())
 	partial := filepath.Join(dir, "partial.zip")
@@ -100,6 +116,24 @@ func TestExportAndImportImages(t *testing.T) {
 	}
 	if n := len(storetest.ArchiveEntries(t, kept)); n != 4 {
 		t.Errorf("%d entries in the incomplete archive", n)
+	}
+
+	// Replacing an earlier backup with an incomplete one is said, by name.
+	linked := filepath.Join(dir, "latest.zip")
+	if err := os.WriteFile(filepath.Join(dir, "old.zip"), archive, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("old.zip", linked); err != nil {
+		t.Fatal(err)
+	}
+	if code, errs := export(linked); code != 1 || !strings.Contains(errs, "replaced the file that was at "+linked) {
+		t.Errorf("incomplete export over a backup: %d %q", code, errs)
+	}
+	if dest, err := os.Readlink(linked); err != nil || dest != "old.zip" {
+		t.Errorf("the symlink was replaced: %q %v", dest, err)
+	}
+	if info, err := os.Stat(linked); err != nil || info.Mode().Perm() != 0o640 || info.Size() == int64(len(archive)) {
+		t.Errorf("target: %v %v", info, err)
 	}
 
 	// Into another bucket, under its own prefix, from a file and from a pipe.

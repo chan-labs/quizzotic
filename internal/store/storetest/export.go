@@ -348,6 +348,9 @@ func (m *MemoryBucket) Delete(_ context.Context, key string) error {
 	return nil
 }
 
+// imageIDs makes AddImage's IDs sort in the order of the calls.
+var imageIDs = domain.NewIDGenerator(domain.SystemClock{})
+
 // AddImage saves a PNG as a ready image of owner, its file in b, referenced by
 // the given problem version unless problem is the zero ID.
 func AddImage(t testing.TB, st store.Store, b *MemoryBucket, owner, problem domain.ID, version int, seed uint64) images.Image {
@@ -358,7 +361,7 @@ func AddImage(t testing.TB, st store.Store, b *MemoryBucket, owner, problem doma
 	}
 	at := time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC).Add(time.Duration(seed) * time.Second)
 	sum := sha256.Sum256(file.Data)
-	img := images.Image{ID: domain.NewIDGenerator(domain.SystemClock{}).New(), OwnerID: owner,
+	img := images.Image{ID: imageIDs.New(), OwnerID: owner,
 		SHA256: hex.EncodeToString(sum[:]), MediaType: file.Type, Bytes: int64(len(file.Data)),
 		Width: file.Width, Height: file.Height, Frames: file.Frames, State: images.StateReady,
 		UnreferencedSince: at, CreatedBy: domain.Actor{Kind: domain.ActorHuman, UserID: owner}, CreatedAt: at}
@@ -473,6 +476,8 @@ func runExport(t *testing.T, newStore NewStore) {
 	t.Run("a file that cannot be read is listed", func(t *testing.T) {
 		s, fx, b, imgs := source(t)
 		b.Objects[imgs[1].Key()] = []byte("not the file")
+		flipped := AddImage(t, s, b, fx.Owner, domain.ID{}, 0, 8)
+		b.Objects[flipped.Key()][flipped.Bytes/2] ^= 1
 		// Collected after the snapshot: the row is exported, the file is gone.
 		b.OnGet = func(key string) {
 			if key == imgs[0].Key() {
@@ -485,7 +490,8 @@ func runExport(t *testing.T, newStore NewStore) {
 			t.Fatal(err)
 		}
 		want := []export.Missing{{ImageID: imgs[1].ID.String(), Reason: export.ReasonDamaged},
-			{ImageID: imgs[2].ID.String(), Reason: export.ReasonNotFound}}
+			{ImageID: imgs[2].ID.String(), Reason: export.ReasonNotFound},
+			{ImageID: flipped.ID.String(), Reason: export.ReasonDamaged}}
 		if !slices.Equal(got.Missing, want) || len(entries) != 3 {
 			t.Errorf("missing = %+v, %d entries", got.Missing, len(entries))
 		}
@@ -546,19 +552,20 @@ func runExport(t *testing.T, newStore NewStore) {
 
 	t.Run("a snapshot does not see later writes", func(t *testing.T) {
 		s, fx, b, _ := source(t)
-		count := func(tx store.Store) int {
+		count := func(repo export.Repo) int {
 			t.Helper()
-			rows, err := tx.Export().Read(ctx, fx.Owner, exportTable(t, "images"), nil, 100)
+			rows, err := repo.Read(ctx, fx.Owner, exportTable(t, "images"), nil, 100)
 			if err != nil {
 				t.Fatal(err)
 			}
 			return len(rows)
 		}
-		err := s.WithSnapshotTx(ctx, func(tx store.Store) error {
-			before := count(tx)
+		// Through the adapter the export reads with.
+		err := store.ExportTx(s).ReadSnapshot(ctx, func(repo export.Repo) error {
+			before := count(repo)
 			AddImage(t, s, b, fx.Owner, domain.ID{}, 0, 9)
-			if after := count(tx); after != before || count(s) != before+1 {
-				t.Errorf("in the snapshot %d then %d images, outside %d", before, after, count(s))
+			if after, outside := count(repo), count(s.Export()); after != before || outside != before+1 {
+				t.Errorf("in the snapshot %d then %d images, outside %d", before, after, outside)
 			}
 			return nil
 		})
@@ -675,10 +682,16 @@ func runExport(t *testing.T, newStore NewStore) {
 			return edit(doc[start:end], strings.Replace(doc[start:end], old, repl, 1))
 		}
 		cases := map[string]func(map[string][]byte){
+			"second user_id":     edit(`,"counts":`, `,"user_id":"`+fx.Other.String()+`","counts":`),
+			"repeated format":    edit(`,"version":2`, `,"format":"quizzotic-export","version":2`),
+			"repeated tables":    edit(`,"counts":`, `,"tables":{},"counts":`),
+			"repeated column":    edit(`"display_name":`, `"display_name":"x","display_name":`),
+			"repeated count":     edit(`"counts":{`, `"counts":{"users":1,`),
+			"unknown count":      edit(`"counts":{`, `"counts":{"x":0,`),
 			"truncated document": func(e map[string][]byte) { e["export.json"] = e["export.json"][:len(doc)/2] },
 			"wrong version":      edit(`"version":2`, `"version":99`),
 			"version 1 inside":   edit(`"version":2`, `"version":1`),
-			"wrong counts":       edit(`"counts":{`, `"counts":{"attempts":9999,"x":1},"counts":{`),
+			"wrong counts":       edit(`"counts":{"attempts":6,`, `"counts":{"attempts":9999,`),
 			"foreign owner":      edit(`"owner_id":"`+fx.Owner.String()+`"`, `"owner_id":"`+fx.Other.String()+`"`),
 			"unknown column":     edit(`"display_name"`, `"nickname"`),
 			"path traversal":     func(e map[string][]byte) { e["images/../../etc/passwd"] = []byte("x") },

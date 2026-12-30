@@ -12,9 +12,10 @@ quizzotic admin import --in backup.zip                      # into an empty data
 ## Changed: the export is a ZIP archive, not a JSON file
 
 Format version 1 was one JSON document, served as `application/json`. Version 2
-is a ZIP archive (`application/zip`), with or without an image bucket. A script
-that reads the export as JSON has to take `export.json` out of the archive
-first:
+is a ZIP archive (`application/zip`), with or without an image bucket. An
+`admin export --out backup.json` still writes to that name, but the file is now
+a ZIP, so give it a `.zip` name. A script that reads the export as JSON has to
+take `export.json` out of the archive first:
 
 ```
 curl -fsS -H "Authorization: Bearer $TOKEN" -o export.zip https://quizzotic.example.com/api/v1/export
@@ -24,7 +25,12 @@ quizzotic admin export | python3 -c 'import io,sys,zipfile; sys.stdout.buffer.wr
 ```
 
 `export.json` is the version 1 document with `"version": 2` and two more tables,
-`images` and `image_refs`. Version 1 files still import.
+`images` and `image_refs`. An extracted `export.json` cannot be imported by
+itself: give `admin import` the whole ZIP. Version 1 files still import.
+
+A pipe such as the one above hides the exit status of `admin export`, which is
+1 when image files are missing from the archive. Write to a file with `--out`
+and check the status first, or set `pipefail` in the shell.
 
 ## What is in the archive
 
@@ -75,9 +81,13 @@ A file that cannot be included is listed in `missing.json` with a reason:
 `not_found` (not in the bucket, for example collected while the export ran),
 `damaged` (not the file the row describes), `unreadable` (the bucket did not
 deliver it) or `no_bucket` (none is configured). `admin export` then keeps the
-archive, prints a warning and exits with status 1. If the configured bucket is
-unreachable at the start, it writes nothing and leaves an existing `--out` file
-alone.
+archive, prints a warning and exits with status 1. The warning names the file,
+and says when an earlier one was replaced.
+
+`--out` is written through a temporary file in the same directory, which needs
+to be writable, and takes the name only when the archive is finished. A failed
+export, including a bucket that is unreachable at the start, leaves an existing
+file as it was.
 
 The HTTP form needs the `admin` scope, which agent clients never hold, and
 exports the caller's own data. It answers 200 even when files are missing, so

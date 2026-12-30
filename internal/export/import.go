@@ -14,6 +14,7 @@ import (
 	"io"
 	"log/slog"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -448,11 +449,17 @@ func readDocument(ctx context.Context, d *documentReader, repo Repo, version int
 		return sum, err
 	}
 	var haveFormat, haveVersion, haveTables, haveCounts bool
+	// A repeated member would replace a value that was already checked against.
+	seen := map[string]bool{}
 	for d.next().More() {
 		key, err := readKey(d)
 		if err != nil {
 			return sum, err
 		}
+		if seen[key] {
+			return sum, invalid("member %.80q appears twice", key)
+		}
+		seen[key] = true
 		switch key {
 		case "format":
 			var f string
@@ -490,8 +497,14 @@ func readDocument(ctx context.Context, d *documentReader, repo Repo, version int
 			}
 			haveTables = true
 		case "counts":
-			var counts map[string]int
-			if err := d.next().Decode(&counts); err != nil {
+			counts := map[string]int{}
+			err := readObject(d, tableNamed, func(table string, dec *json.Decoder) error {
+				var n int
+				err := dec.Decode(&n)
+				counts[table] = n
+				return err
+			})
+			if err != nil {
 				return sum, invalid("counts: %v", err)
 			}
 			if !haveTables {
@@ -588,9 +601,9 @@ func readTable(ctx context.Context, d *documentReader, repo Repo, t Table, sum *
 		return ctx.Err()
 	}
 	for d.next().More() {
-		var raw map[string]json.RawMessage
-		if err := d.next().Decode(&raw); err != nil {
-			return invalid("%s: %v", t.Name, err)
+		raw, err := readRow(d, t)
+		if err != nil {
+			return invalid("%s row %d: %v", t.Name, sum.Rows[t.Name]+1, err)
 		}
 		row, err := decodeRow(t, raw)
 		if err == nil && t.Name == imagesTable {
@@ -636,6 +649,58 @@ func readTable(ctx context.Context, d *documentReader, repo Repo, t Table, sum *
 		}
 	}
 	return nil
+}
+
+// readObject reads an object member by member, refusing a name that known
+// does not accept or that was already read, so that no more is held than the
+// expected members. The whole object is one value for the reader's limit.
+func readObject(d *documentReader, known func(string) bool, value func(string, *json.Decoder) error) error {
+	dec := d.next()
+	tok, err := dec.Token()
+	if err != nil {
+		return err
+	}
+	if tok != json.Delim('{') {
+		return errors.New("expected an object")
+	}
+	seen := map[string]bool{}
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		name, _ := tok.(string)
+		switch {
+		case !known(name):
+			return fmt.Errorf("unknown member %.80q", name)
+		case seen[name]:
+			return fmt.Errorf("member %q appears twice", name)
+		}
+		seen[name] = true
+		if err := value(name, dec); err != nil {
+			return err
+		}
+	}
+	_, err = dec.Token() // the closing brace
+	return err
+}
+
+func readRow(d *documentReader, t Table) (map[string]json.RawMessage, error) {
+	raw := make(map[string]json.RawMessage, len(t.Cols))
+	err := readObject(d, func(name string) bool {
+		_, ok := t.Col(name)
+		return ok
+	}, func(name string, dec *json.Decoder) error {
+		var v json.RawMessage
+		err := dec.Decode(&v)
+		raw[name] = v
+		return err
+	})
+	return raw, err
+}
+
+func tableNamed(name string) bool {
+	return slices.ContainsFunc(Tables, func(t Table) bool { return t.Name == name })
 }
 
 // decodeRow converts a JSON object into a Row of typed values, refusing

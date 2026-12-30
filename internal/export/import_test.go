@@ -5,7 +5,9 @@ package export
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"errors"
+	"fmt"
 	"hash/crc32"
 	"io"
 	"strings"
@@ -108,5 +110,57 @@ func TestDocumentIsBounded(t *testing.T) {
 	_, err = readDocument(t.Context(), newDocumentReader(io.MultiReader(strings.NewReader("{"), endless{' '}), 1<<20), &checker{}, 1)
 	if !errors.Is(err, ErrInvalid) {
 		t.Errorf("endless document: %v", err)
+	}
+}
+
+// keyed yields the members of an object, "k0":0,"k1":0 and so on, without end.
+type keyed struct {
+	n    int
+	rest []byte
+}
+
+func (k *keyed) Read(p []byte) (int, error) {
+	if len(k.rest) == 0 {
+		k.rest = fmt.Appendf(nil, `"k%d":0,`, k.n)
+		k.n++
+	}
+	n := copy(p, k.rest)
+	k.rest = k.rest[n:]
+	return n, nil
+}
+
+// A row of endless keys is refused at the first that is no column.
+func TestRowIsRefusedAtItsFirstUnknownMember(t *testing.T) {
+	src := &keyed{}
+	_, err := readRow(newDocumentReader(io.MultiReader(strings.NewReader("{"), src), 1<<40), Tables[0])
+	if err == nil || !strings.Contains(err.Error(), "unknown member") {
+		t.Fatalf("err = %v", err)
+	}
+	if src.n > 1000 {
+		t.Errorf("%d members were read first", src.n)
+	}
+}
+
+// onlySnapshot is a Transactor that allows nothing but a snapshot.
+type onlySnapshot struct {
+	t    *testing.T
+	used *bool
+}
+
+func (o onlySnapshot) InTx(context.Context, func(Repo) error) error {
+	o.t.Error("an export used a plain transaction")
+	return errors.New("no")
+}
+
+func (o onlySnapshot) ReadSnapshot(_ context.Context, fn func(Repo) error) error {
+	*o.used = true
+	return fn(&checker{})
+}
+
+func TestPrepareReadsOneSnapshot(t *testing.T) {
+	used := false
+	_, err := NewService(onlySnapshot{t, &used}).Prepare(t.Context(), domain.ID{})
+	if !errors.Is(err, ErrNotFound) || !used {
+		t.Errorf("err = %v, snapshot used = %v", err, used)
 	}
 }

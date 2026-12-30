@@ -12,6 +12,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 
 	"github.com/chan-labs/quizzotic/internal/auth"
 	"github.com/chan-labs/quizzotic/internal/bucket"
@@ -71,37 +72,77 @@ func (s settings) service(st store.Store, stderr io.Writer) *export.Service {
 		ExportService(st, slog.New(slog.NewTextHandler(stderr, nil)), export.WithBucket(s.bucket))
 }
 
-// lazyFile creates the file at its first write, so that an export which fails
-// before it has anything to write leaves an earlier backup alone.
-type lazyFile struct {
+// outFile writes --out. Nothing is touched before the first write. The data
+// goes to a temporary file beside the target, which takes the target's name
+// only once it is complete, so a failure leaves an earlier backup as it was. A
+// device or pipe is written to directly.
+type outFile struct {
 	path string
 	f    *os.File
+	// temp is set while f is to be renamed to target.
+	temp, target string
+	replaced     bool // there was a file at path
 }
 
-func (l *lazyFile) Write(b []byte) (int, error) {
-	if l.f == nil {
-		f, err := os.OpenFile(l.path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-		if err != nil {
+func (o *outFile) Write(b []byte) (int, error) {
+	if o.f == nil {
+		if err := o.open(); err != nil {
 			return 0, err
 		}
-		l.f = f
 	}
-	return l.f.Write(b)
+	return o.f.Write(b)
 }
 
-// close closes the file and, after a failure, removes it: a truncated export
-// must not look like a backup. A device or pipe is never removed.
-func (l *lazyFile) close(failed error) error {
-	if l.f == nil {
+func (o *outFile) open() error {
+	o.target = o.path
+	mode := os.FileMode(0o600)
+	info, err := os.Stat(o.path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+	case err != nil:
+		return err
+	case info.IsDir():
+		return fmt.Errorf("%s is a directory", o.path)
+	case !info.Mode().IsRegular():
+		o.f, err = os.OpenFile(o.path, os.O_WRONLY, 0)
+		return err
+	default:
+		// Write through a symlink instead of replacing it, and keep the
+		// permissions of the file being replaced.
+		if o.target, err = filepath.EvalSymlinks(o.path); err != nil {
+			return err
+		}
+		mode, o.replaced = info.Mode().Perm(), true
+	}
+	f, err := os.CreateTemp(filepath.Dir(o.target), ".quizzotic-*.part")
+	if err != nil {
+		return err
+	}
+	o.f, o.temp = f, f.Name()
+	return f.Chmod(mode)
+}
+
+// close finishes the file: after success it takes the target's name, after a
+// failure it is removed.
+func (o *outFile) close(failed error) error {
+	if o.f == nil {
 		return failed
 	}
-	info, statErr := l.f.Stat()
-	err := l.f.Close()
-	if failed != nil {
-		err = failed
+	err := failed
+	if err == nil && o.temp != "" {
+		err = o.f.Sync()
 	}
-	if err != nil && statErr == nil && info.Mode().IsRegular() {
-		_ = os.Remove(l.path)
+	if cerr := o.f.Close(); err == nil {
+		err = cerr
+	}
+	if o.temp == "" {
+		return err
+	}
+	if err == nil {
+		err = os.Rename(o.temp, o.target)
+	}
+	if err != nil {
+		_ = os.Remove(o.temp)
 	}
 	return err
 }
@@ -164,9 +205,9 @@ func exportCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	}
 
 	var rep export.Report
-	w, file := stdout, (*lazyFile)(nil)
+	w, file := stdout, (*outFile)(nil)
 	if *out != "" {
-		file = &lazyFile{path: *out}
+		file = &outFile{path: *out}
 		w = file
 	}
 	rep, err = conf.service(st, stderr).Export(ctx, id, w)
@@ -184,6 +225,11 @@ func exportCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	if len(rep.Missing) > 0 {
 		fmt.Fprintf(stderr, "quizzotic: warning: the export is incomplete: %d of %d image file(s) are not in it (listed in missing.json)\n",
 			len(rep.Missing), rep.Images)
+		if file != nil && file.replaced {
+			fmt.Fprintf(stderr, "quizzotic: warning: this incomplete archive replaced the file that was at %s\n", *out)
+		} else if file != nil {
+			fmt.Fprintf(stderr, "quizzotic: warning: the incomplete archive is at %s\n", *out)
+		}
 		for _, m := range rep.Missing[:min(len(rep.Missing), maxListedMissing)] {
 			fmt.Fprintf(stderr, "  %s %s\n", m.ImageID, m.Reason)
 		}
