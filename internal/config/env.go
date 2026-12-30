@@ -119,12 +119,12 @@ func setScalar(v reflect.Value, s string) error {
 			return fmt.Errorf("invalid boolean %q", s)
 		}
 		v.SetBool(b)
-	case reflect.Int:
-		n, err := strconv.Atoi(strings.TrimSpace(s))
+	case reflect.Int, reflect.Int64:
+		n, err := strconv.ParseInt(strings.TrimSpace(s), 10, v.Type().Bits())
 		if err != nil {
 			return fmt.Errorf("invalid integer %q", s)
 		}
-		v.SetInt(int64(n))
+		v.SetInt(n)
 	case reflect.Float64:
 		f, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
 		if err != nil {

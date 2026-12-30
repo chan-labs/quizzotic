@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -118,6 +120,8 @@ func (c *Config) Validate() []string {
 		}
 	}
 
+	p = append(p, c.Images.validate()...)
+
 	// scheduling
 	s := c.Scheduling
 	if !(s.DesiredRetention > 0 && s.DesiredRetention < 1) {
@@ -157,6 +161,48 @@ func (c *Config) Validate() []string {
 	case "json", "text":
 	default:
 		add("logging.format: %q must be json or text", c.Logging.Format)
+	}
+	return p
+}
+
+var bucketName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+// validate checks the images block. No problem repeats a value: a mistaken one
+// may be a credential.
+func (im Images) validate() []string {
+	var p []string
+	add := func(format string, a ...any) { p = append(p, fmt.Sprintf(format, a...)) }
+
+	if im.MaxBytes < 1 || im.MaxBytes > MaxImageBytes {
+		add("images.max_bytes: must be between 1 and %d (20 MiB)", MaxImageBytes)
+	}
+	if im.QuotaBytes < 1 {
+		add("images.quota_bytes: must be positive")
+	}
+	if im.Bucket == "" {
+		return p
+	}
+	if !bucketName.MatchString(im.Bucket) {
+		add("images.bucket: may hold only letters, digits, '.', '_' and '-'")
+	}
+	if im.Endpoint == "" {
+		add("images.endpoint: required when images.bucket is set")
+	} else if u, err := url.Parse(im.Endpoint); err != nil || !isHTTPURL(im.Endpoint) ||
+		u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		add("images.endpoint: must be an http(s) URL with only a host and port")
+	}
+	if im.Region == "" {
+		add("images.region: required when images.bucket is set")
+	}
+	if im.AccessKeyID == "" {
+		add("images.access_key_id: required when images.bucket is set")
+	}
+	if im.SecretAccessKey == "" {
+		add("images.secret_access_key: required when images.bucket is set")
+	}
+	segments := strings.Split(im.Prefix, "/")
+	if strings.HasPrefix(im.Prefix, "/") || slices.Contains(segments, ".") || slices.Contains(segments, "..") {
+		add("images.prefix: must not start with '/' or contain '.' or '..' segments")
 	}
 	return p
 }
