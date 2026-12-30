@@ -37,6 +37,9 @@ func (e *Env) applyDefaults() {
 	if e.HTTP == nil {
 		e.HTTP = &http.Client{Transport: platform.TraceTransport(nil)}
 	}
+	if e.IsTerminal == nil {
+		e.IsTerminal = isTerminal
+	}
 	if e.Stdin == nil {
 		e.Stdin = os.Stdin
 	}

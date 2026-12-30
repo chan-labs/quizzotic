@@ -35,8 +35,12 @@ type Operation struct {
 	// Body is the JSON request body, or nil when the operation has none or
 	// only a non-JSON one.
 	Body *Body
-	// NoCLI is set by x-quizzotic-cli: false: no CLI command is generated.
-	NoCLI bool
+	// Upload is the binary request body, or nil when there is none. An
+	// operation may take both a JSON body and a binary one.
+	Upload *Upload
+	// Download lists the binary media types of the 2xx responses, sorted;
+	// empty when the response is not a file.
+	Download []string
 	// CLIColumns is x-quizzotic-cli-columns.
 	CLIColumns []string
 	// MCP is x-quizzotic-mcp: the operation is exposed as an MCP tool.
@@ -61,6 +65,13 @@ type Body struct {
 	// Schema is the body schema with every $ref inlined. A schema that refers
 	// back to itself keeps the inner $ref (e.g. "#/components/schemas/Node").
 	Schema map[string]any
+}
+
+// Upload is a binary request body: the whole body is one file.
+type Upload struct {
+	Required bool
+	// MediaTypes are the binary content types the body accepts, sorted.
+	MediaTypes []string
 }
 
 // PathParams returns the operation's path parameters in declaration order.
@@ -129,7 +140,7 @@ func Operations(spec []byte) ([]Operation, error) {
 				Security    []map[string]any `yaml:"security"`
 				Parameters  []any            `yaml:"parameters"`
 				RequestBody any              `yaml:"requestBody"`
-				CLI         *bool            `yaml:"x-quizzotic-cli"`
+				Responses   map[string]any   `yaml:"responses"`
 				CLIColumns  []string         `yaml:"x-quizzotic-cli-columns"`
 				MCP         bool             `yaml:"x-quizzotic-mcp"`
 				MCPHint     string           `yaml:"x-quizzotic-mcp-hint"`
@@ -149,13 +160,21 @@ func Operations(spec []byte) ([]Operation, error) {
 			if err != nil {
 				return nil, fmt.Errorf("openapi: %s: %w", where, err)
 			}
+			upload, err := r.upload(op.RequestBody)
+			if err != nil {
+				return nil, fmt.Errorf("openapi: %s: %w", where, err)
+			}
+			download, err := r.download(op.Responses)
+			if err != nil {
+				return nil, fmt.Errorf("openapi: %s: %w", where, err)
+			}
 			o := Operation{
+				Upload: upload, Download: download,
 				ID: op.ID, Method: strings.ToUpper(key), Path: path, Scopes: *op.Scopes,
 				Authenticated: len(op.Security) > 0, Root: root,
 				Summary: strings.TrimSpace(op.Summary), Description: strings.TrimSpace(op.Description),
 				Params: params, Body: body, CLIColumns: op.CLIColumns, MCP: op.MCP,
 				MCPHint: strings.TrimSpace(op.MCPHint),
-				NoCLI:   op.CLI != nil && !*op.CLI,
 			}
 			if len(op.Tags) > 0 {
 				o.Tag = op.Tags[0]

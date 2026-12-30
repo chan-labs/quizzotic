@@ -99,6 +99,23 @@
     "name": "cards_list"
   },
   {
+    "description": "Upload an image\n\nTakes one PNG, JPEG, WebP or GIF file, in one of two body forms. Any\ncontent type other than `application/json` is the raw file, limited to\n`images.max_bytes` (default 5 MiB). `application/json` is\n`{\"data\": \"\u003cbase64\u003e\"}` within the usual 1 MiB request body, so about\n750 KB of image. The type is detected from the bytes, and the file is\nrewritten with only the parts needed to display it (no EXIF, XMP or\ncomments); size, dimensions and quota refer to the rewritten file.\n\nUploading a file you already have returns the existing image (200),\nrestarts its 72-hour grace period and stores the file again. File\nnames are never stored.\n\nErrors: 409 over the per-user quota, 413 over a size limit, 415 not a\nsupported image type, 422 a side over 4,096 pixels, a GIF over 200\nframes or 100 million pixels, an animated PNG or WebP, or a malformed\nfile, 501 no bucket configured, 503 bucket unreachable or too many\nuploads at once.\n\nYou write `data` out as base64 token by token, so send only small PNGs with few colors (under about 50 KB). If you have a shell, upload with `quizzotic images create --file \u003cpath\u003e` instead (add --agent to act with the agent login). Show the image in a problem's prompt, explanation or reference answer as `![alt text](image:\u003cid\u003e)`, with the returned id. Alt text is required and describes what is drawn, not what it means: in a prompt it is visible before answering, so it must not give away the answer.",
+    "inputSchema": {
+      "properties": {
+        "data": {
+          "contentEncoding": "base64",
+          "description": "The image file, in standard base64.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "type": "object"
+    },
+    "name": "images_create"
+  },
+  {
     "description": "Get the mastery overview\n\nReturns the caller's user-level mastery metrics as of now: the mean\npredicted recall of every studied card, true retention over the last\n30 days next to the desired retention, the number of cards due today\nand in each of the next 7 study days (overdue cards count as due\ntoday), and reviews and new cards per study day for the last 30 days,\noldest first. Study days follow the caller's time zone and rollover\nhour. Agents with `metrics:read` may read.\n\nUse it to see how the learner is doing overall and how many cards are\ncoming due. For per-tag figures call `metrics_tags`; for the weakest\nproblems call `metrics_problems`.",
     "inputSchema": {
       "properties": {},
@@ -177,7 +194,7 @@
     "name": "metrics_tags"
   },
   {
-    "description": "Create a problem\n\nCreates a problem and its first version. `status` is `draft` (the\ndefault) or `live`. The payload is validated against the type; every\nfailure is listed in `errors` of a 422 response.\n\nCheck for duplicates first (call problems_similar before creating), default to status draft so a human can review, and always tag the problem. List tags first (tags_list) and prefer existing tags; an alias resolves to its tag.",
+    "description": "Create a problem\n\nCreates a problem and its first version. `status` is `draft` (the\ndefault) or `live`. The payload is validated against the type; every\nfailure is listed in `errors` of a 422 response.\n\nCheck for duplicates first (call problems_similar before creating), default to status draft so a human can review, and always tag the problem. List tags first (tags_list) and prefer existing tags; an alias resolves to its tag. Show images as `![alt text](image:\u003cid\u003e)` (upload them with images_create first); alt text is required and describes what is drawn, not what it means, so that in a prompt it does not give away the answer.",
     "inputSchema": {
       "properties": {
         "explanation": {
@@ -353,7 +370,7 @@
     "name": "problems_create"
   },
   {
-    "description": "Create up to 100 problems at once\n\nCreates every item (a problem plus its tags) in one transaction. The\nbatch holds 1 to 100 items. If any item is invalid, nothing is written\nand the 422 response lists the invalid fields of every bad item in\n`errors`, each `field` prefixed with the item's index, for example\n`items[3].payload.choices` or `items[0].tags[1]`. Items are validated\nlike `problems_create`; each tag is an ID, slug or alias of one of the\ncaller's tags (a merged tag resolves to the tag it was merged into).\nThe created problems are returned in request order. The request body\nis limited to 1 MiB.\n\nPrefer this over many problems_create calls when adding a set of problems. Call problems_similar for each item first to avoid duplicates. Default each item to status draft, tag every item with existing tags (call tags_list first; aliases resolve).",
+    "description": "Create up to 100 problems at once\n\nCreates every item (a problem plus its tags) in one transaction. The\nbatch holds 1 to 100 items. If any item is invalid, nothing is written\nand the 422 response lists the invalid fields of every bad item in\n`errors`, each `field` prefixed with the item's index, for example\n`items[3].payload.choices` or `items[0].tags[1]`. Items are validated\nlike `problems_create`; each tag is an ID, slug or alias of one of the\ncaller's tags (a merged tag resolves to the tag it was merged into).\nThe created problems are returned in request order. The request body\nis limited to 1 MiB.\n\nPrefer this over many problems_create calls when adding a set of problems. Call problems_similar for each item first to avoid duplicates. Default each item to status draft, tag every item with existing tags (call tags_list first; aliases resolve). Show images as `![alt text](image:\u003cid\u003e)` (upload them with images_create first); alt text is required and describes what is drawn, not what it means, so that in a prompt it does not give away the answer.",
     "inputSchema": {
       "properties": {
         "items": {
@@ -551,7 +568,7 @@
     "name": "problems_createBatch"
   },
   {
-    "description": "Edit a problem\n\nCreates a new version from the current one with the given fields\nreplaced; omitted fields keep their value. `change_kind` is required:\n`minor` (typo, wording) keeps the card; `major` (different correct\nanswer or question) starts a new card epoch, so earlier attempts stay\nattached to the old epoch. The merged result is validated like a\ncreate. Requires `If-Match` (412 when stale, 428 when missing).\n\nRead the problem first (problems_get) and pass the ETag it returns as if_match. Use major only when the correct answer or the question itself changes.",
+    "description": "Edit a problem\n\nCreates a new version from the current one with the given fields\nreplaced; omitted fields keep their value. `change_kind` is required:\n`minor` (typo, wording) keeps the card; `major` (different correct\nanswer or question) starts a new card epoch, so earlier attempts stay\nattached to the old epoch. The merged result is validated like a\ncreate. Requires `If-Match` (412 when stale, 428 when missing).\n\nRead the problem first (problems_get) and pass the ETag it returns as if_match. Use major only when the correct answer or the question itself changes. Show images as `![alt text](image:\u003cid\u003e)` (upload them with images_create first); alt text is required and describes what is drawn, not what it means, so that in a prompt it does not give away the answer.",
     "inputSchema": {
       "properties": {
         "change_kind": {

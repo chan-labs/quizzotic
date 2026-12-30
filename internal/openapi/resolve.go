@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 )
 
@@ -122,4 +123,60 @@ func (r *resolver) body(raw any) (*Body, error) {
 	b := &Body{Schema: schema}
 	b.Required, _ = m["required"].(bool)
 	return b, nil
+}
+
+func (r *resolver) upload(raw any) (*Upload, error) {
+	if raw == nil {
+		return nil, nil //nolint:nilnil // no requestBody
+	}
+	v, err := r.resolve(raw, nil)
+	if err != nil {
+		return nil, err
+	}
+	m, _ := v.(map[string]any)
+	types := binaryTypes(m["content"])
+	if len(types) == 0 {
+		return nil, nil //nolint:nilnil // no binary body
+	}
+	u := &Upload{MediaTypes: types}
+	u.Required, _ = m["required"].(bool)
+	return u, nil
+}
+
+// download returns the binary media types of the 2xx responses.
+func (r *resolver) download(responses map[string]any) ([]string, error) {
+	var out []string
+	for code, raw := range responses {
+		if !strings.HasPrefix(code, "2") {
+			continue
+		}
+		v, err := r.resolve(raw, nil)
+		if err != nil {
+			return nil, err
+		}
+		m, _ := v.(map[string]any)
+		out = append(out, binaryTypes(m["content"])...)
+	}
+	sort.Strings(out)
+	return slices.Compact(out), nil
+}
+
+// binaryTypes returns the media types of a content map that carry a file: a
+// schema with contentMediaType and no contentEncoding, under a media type that
+// is not JSON.
+func binaryTypes(content any) []string {
+	m, _ := content.(map[string]any)
+	var out []string
+	for mediaType, raw := range m {
+		if mediaType == "application/json" || strings.HasSuffix(mediaType, "+json") {
+			continue
+		}
+		entry, _ := raw.(map[string]any)
+		schema, _ := entry["schema"].(map[string]any)
+		if schema["contentMediaType"] != nil && schema["contentEncoding"] == nil {
+			out = append(out, mediaType)
+		}
+	}
+	sort.Strings(out)
+	return out
 }

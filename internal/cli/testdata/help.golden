@@ -300,8 +300,89 @@ or the stored login from "quizzotic login" (--agent for the agent login).
 === quizzotic images --help ===
 usage: quizzotic images <action> [flags]
 actions:
+  content          Get an image's file
+  create           Upload an image
   get              Get an image
   list             List images
+
+=== quizzotic images content --help ===
+usage: quizzotic images content <id> [flags]
+
+Get an image's file
+
+Streams the file from the bucket after checking the owner. The
+response also carries `X-Content-Type-Options: nosniff`,
+`Content-Security-Policy: default-src 'none'; sandbox`,
+`Cross-Origin-Resource-Policy: same-origin`, `Cache-Control: private,
+no-cache` and an ETag; a request with a matching `If-None-Match` gets
+304. With `still=true` an animated GIF is served as its first frame;
+the parameter is ignored for other images. 404 also when the file is
+missing from the bucket, 501 with no bucket configured, 503 when the
+bucket is unreachable. Only a few stills are served at once: a request
+that cannot start in time gets 503 with `Retry-After`, and a client
+that does not read a still is disconnected.
+
+arguments:
+  <id>  An image ID.
+
+flags:
+  --agent
+      authenticate with the stored agent login (see quizzotic login --agent) (default false)
+  --if-none-match
+      ETags the client holds. [sent as the If-None-Match header]
+  --out
+      save the response file to this path, or - for stdout (the default when stdout is not a terminal)
+  --output
+      output format: json or table (default json)
+  --server
+      server base URL (default $QUIZZOTIC_SERVER, then config.yaml, then http://localhost:8080)
+  --still
+      Serve only the first frame of an animated GIF.
+
+Authentication: QUIZZOTIC_TOKEN, a headless client (QUIZZOTIC_CLIENT_ID + QUIZZOTIC_CLIENT_SECRET),
+or the stored login from "quizzotic login" (--agent for the agent login).
+
+=== quizzotic images create --help ===
+usage: quizzotic images create [flags]
+
+Upload an image
+
+Takes one PNG, JPEG, WebP or GIF file, in one of two body forms. Any
+content type other than `application/json` is the raw file, limited to
+`images.max_bytes` (default 5 MiB). `application/json` is
+`{"data": "<base64>"}` within the usual 1 MiB request body, so about
+750 KB of image. The type is detected from the bytes, and the file is
+rewritten with only the parts needed to display it (no EXIF, XMP or
+comments); size, dimensions and quota refer to the rewritten file.
+
+Uploading a file you already have returns the existing image (200),
+restarts its 72-hour grace period and stores the file again. File
+names are never stored.
+
+Errors: 409 over the per-user quota, 413 over a size limit, 415 not a
+supported image type, 422 a side over 4,096 pixels, a GIF over 200
+frames or 100 million pixels, an animated PNG or WebP, or a malformed
+file, 501 no bucket configured, 503 bucket unreachable or too many
+uploads at once.
+
+flags:
+  --agent
+      authenticate with the stored agent login (see quizzotic login --agent) (default false)
+  --data
+      request body: @file.json, or - for stdin
+  --file
+      send this file as the request body, or - for stdin (instead of --data and --set)
+  --idempotency-key
+      Client-chosen key; replays within 24 h return the original response. [sent as the Idempotency-Key header]
+  --output
+      output format: json or table (default json)
+  --server
+      server base URL (default $QUIZZOTIC_SERVER, then config.yaml, then http://localhost:8080)
+  --set
+      set a body field: key=value (repeatable; dotted keys nest). A field the schema types as string keeps the raw text (2024 stays "2024"); any other field parses as a JSON literal (true, 12, null, ["x"]) or falls back to text
+
+Authentication: QUIZZOTIC_TOKEN, a headless client (QUIZZOTIC_CLIENT_ID + QUIZZOTIC_CLIENT_SECRET),
+or the stored login from "quizzotic login" (--agent for the agent login).
 
 === quizzotic images get --help ===
 usage: quizzotic images get <id> [flags]
