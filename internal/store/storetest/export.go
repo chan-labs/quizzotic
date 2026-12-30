@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"slices"
 	"strconv"
@@ -661,6 +662,29 @@ func runExport(t *testing.T, newStore NewStore) {
 		}
 	})
 
+	t.Run("collection after an import leaves used images alone", func(t *testing.T) {
+		src, fx, b, imgs := source(t)
+		archive := ExportBytes(t, src, fx.Owner, export.WithBucket(b))
+		dst, _ := newStore(t)
+		to := NewMemoryBucket()
+		if _, err := ImportBytes(t, dst, archive, export.WithBucket(to)); err != nil {
+			t.Fatal(err)
+		}
+		// Long after every grace period.
+		clock := domain.NewFakeClock(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC))
+		stats, err := images.NewCollector(store.ImageCollection(dst), to, clock, slog.New(slog.DiscardHandler)).Collect(ctx)
+		if err != nil || stats.Marked != 1 || stats.Deleted != 1 {
+			t.Fatalf("collection = %+v, %v, want only the unreferenced image", stats, err)
+		}
+		for i, img := range imgs {
+			used := i < 2
+			_, gerr := dst.Images().Get(ctx, fx.Owner, img.ID)
+			if _, ok := to.Objects[img.Key()]; ok != used || (gerr == nil) != used {
+				t.Errorf("image %d: file kept = %v, row err = %v", i, ok, gerr)
+			}
+		}
+	})
+
 	t.Run("a bad archive imports nothing", func(t *testing.T) {
 		src, fx, b, imgs := source(t)
 		archive := ExportBytes(t, src, fx.Owner, export.WithBucket(b))
@@ -739,7 +763,7 @@ func runExport(t *testing.T, newStore NewStore) {
 					t.Errorf("err = %v, want ErrInvalid", err)
 				}
 				if has, _ := dst.Export().HasUsers(ctx); has || len(to.Objects) != 0 {
-					t.Errorf("a refused import left rows or files behind", name)
+					t.Error("a refused import left rows or files behind")
 				}
 			})
 		}
