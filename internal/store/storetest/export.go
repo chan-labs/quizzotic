@@ -341,6 +341,9 @@ func (m *MemoryBucket) Get(_ context.Context, key string) (bucket.Object, error)
 func (m *MemoryBucket) Delete(_ context.Context, key string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.Down {
+		return bucket.ErrUnavailable
+	}
 	delete(m.Objects, key)
 	return nil
 }
@@ -507,6 +510,28 @@ func runExport(t *testing.T, newStore NewStore) {
 		}
 		if len(got.Missing) != 7 || got.Missing[6].Reason != export.ReasonUnreadable || gets != 5 {
 			t.Errorf("%d missing after %d reads: %+v", len(got.Missing), gets, got.Missing)
+		}
+	})
+
+	t.Run("refused reads of missing files do not stop an export", func(t *testing.T) {
+		s, fx, b, _ := source(t)
+		var want int
+		for seed := range uint64(5) {
+			img := AddImage(t, s, b, fx.Owner, domain.ID{}, 0, 30+seed)
+			if seed < 4 {
+				delete(b.Objects, img.Key())
+				want++
+			}
+		}
+		// As a service does for credentials that cannot list the bucket.
+		entries := ArchiveEntries(t, ExportBytes(t, s, fx.Owner, export.WithBucket(refusing{b})))
+		var got struct{ Missing []export.Missing }
+		if err := json.Unmarshal(entries["missing.json"], &got); err != nil {
+			t.Fatal(err)
+		}
+		// Three files of the fixture and the last added are there.
+		if len(got.Missing) != want || len(entries) != 2+4 {
+			t.Errorf("%d missing, %d entries: %+v", len(got.Missing), len(entries), got.Missing)
 		}
 	})
 
@@ -727,6 +752,17 @@ func runExport(t *testing.T, newStore NewStore) {
 			t.Errorf("without a bucket: %v", err)
 		}
 	})
+}
+
+// refusing reports a missing object as a refused read.
+type refusing struct{ *MemoryBucket }
+
+func (r refusing) Get(ctx context.Context, key string) (bucket.Object, error) {
+	obj, err := r.MemoryBucket.Get(ctx, key)
+	if errors.Is(err, bucket.ErrNotFound) {
+		return obj, bucket.ErrUnavailable
+	}
+	return obj, err
 }
 
 // Version1 rewrites the export.json of a version 2 archive as version 1 wrote

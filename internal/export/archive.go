@@ -32,8 +32,8 @@ const (
 	// imageReadTimeout bounds reading one file from the bucket.
 	imageReadTimeout = 5 * time.Minute
 	// maxBucketFailures is how many reads in a row may fail before the bucket
-	// is taken to be down and the remaining files are listed as missing
-	// without trying each.
+	// is asked whether it is there at all. If it is not, the remaining files
+	// are listed as missing without trying each.
 	maxBucketFailures = 3
 )
 
@@ -171,7 +171,7 @@ func (a *Archive) probe(ctx context.Context) error {
 	if a.s.bucket == nil {
 		return nil
 	}
-	key := a.owner.String() + "/export-probe"
+	key := a.probeKey()
 	if len(a.images) > 0 {
 		key = objectKey(a.owner, a.images[0].id)
 	}
@@ -179,10 +179,20 @@ func (a *Archive) probe(ctx context.Context) error {
 	switch {
 	case err == nil:
 		return obj.Body.Close()
-	case errors.Is(err, bucket.ErrNotFound):
+	case errors.Is(err, bucket.ErrNotFound) || a.reachable(ctx):
 		return nil
 	}
 	return fmt.Errorf("%w: %w", ErrBucketUnavailable, err)
+}
+
+// probeKey is a key no image has.
+func (a *Archive) probeKey() string { return a.owner.String() + "/export-probe" }
+
+// reachable tells an outage from a refused read. Some services answer a read
+// of a missing key with "access denied" when the credentials cannot list the
+// bucket, while deleting a key that was never there succeeds.
+func (a *Archive) reachable(ctx context.Context) bool {
+	return a.s.bucket.Delete(ctx, a.probeKey()) == nil
 }
 
 // Close releases the temporary file.
@@ -234,9 +244,9 @@ func (a *Archive) Write(ctx context.Context, w io.Writer) (_ Report, err error) 
 		return rep, err
 	}
 
-	failures := 0
+	var health bucketHealth
 	for _, img := range a.images {
-		reason, err := a.fetch(ctx, img, file, &failures)
+		reason, err := a.fetch(ctx, img, file, &health)
 		if err != nil {
 			return rep, err
 		}
@@ -267,16 +277,30 @@ func (a *Archive) Write(ctx context.Context, w io.Writer) (_ Report, err error) 
 	return rep, zw.Close()
 }
 
+// bucketHealth follows the reads of one export.
+type bucketHealth struct {
+	failures int // reads that failed in a row
+	down     bool
+}
+
+func (a *Archive) failed(ctx context.Context, h *bucketHealth) {
+	if h.failures++; h.failures < maxBucketFailures {
+		return
+	}
+	h.failures = 0
+	h.down = !a.reachable(ctx)
+}
+
 // fetch copies the file of img into dst. It returns why the file cannot be
 // included, or an error that ends the export.
-func (a *Archive) fetch(ctx context.Context, img imageInfo, dst *spool, failures *int) (string, error) {
+func (a *Archive) fetch(ctx context.Context, img imageInfo, dst *spool, health *bucketHealth) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
 	switch {
 	case a.s.bucket == nil:
 		return ReasonNoBucket, nil
-	case *failures >= maxBucketFailures:
+	case health.down:
 		return ReasonUnreadable, nil
 	}
 	missing := func(reason string, cause error) (string, error) {
@@ -297,10 +321,10 @@ func (a *Archive) fetch(ctx context.Context, img imageInfo, dst *spool, failures
 	obj, err := a.s.bucket.Get(rctx, objectKey(a.owner, img.id))
 	switch {
 	case errors.Is(err, bucket.ErrNotFound):
-		*failures = 0
+		health.failures = 0
 		return missing(ReasonNotFound, nil)
 	case err != nil:
-		*failures++
+		a.failed(ctx, health)
 		return missing(ReasonUnreadable, err)
 	}
 	defer func() { _ = obj.Body.Close() }()
@@ -312,12 +336,12 @@ func (a *Archive) fetch(ctx context.Context, img imageInfo, dst *spool, failures
 	n, err := io.Copy(io.MultiWriter(dst, hash), src)
 	switch {
 	case src.err != nil:
-		*failures++
+		a.failed(ctx, health)
 		return missing(ReasonUnreadable, src.err)
 	case err != nil:
 		return "", fmt.Errorf("export: temporary file: %w", err)
 	}
-	*failures = 0
+	health.failures = 0
 	if n != img.bytes || hex.EncodeToString(hash.Sum(nil)) != img.sha256 {
 		return missing(ReasonDamaged, nil)
 	}

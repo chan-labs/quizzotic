@@ -67,7 +67,9 @@ The commands take `--config` or `--storage-url`, like `admin migrate`. With
 `--storage-url` the config file is not read, so the bucket settings come from
 the environment: `QUIZZOTIC_IMAGES_BUCKET`, `_ENDPOINT`, `_REGION`,
 `_PATH_STYLE`, `_PREFIX`, `_ACCESS_KEY_ID` and `_SECRET_ACCESS_KEY`. The export
-only reads.
+changes nothing. If the bucket refuses a read, the export may delete the key
+`<owner id>/export-probe`, which never holds a file, to tell a refusal from an
+outage.
 
 A file that cannot be included is listed in `missing.json` with a reason:
 `not_found` (not in the bucket, for example collected while the export ran),
