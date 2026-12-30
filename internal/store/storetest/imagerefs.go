@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"reflect"
 	"slices"
 	"strings"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/chan-labs/quizzotic/internal/domain"
 	"github.com/chan-labs/quizzotic/internal/images"
+	"github.com/chan-labs/quizzotic/internal/platform"
 	"github.com/chan-labs/quizzotic/internal/problems"
 	"github.com/chan-labs/quizzotic/internal/store"
 )
@@ -159,6 +161,38 @@ func runImageRefs(t *testing.T, newStore NewStore) {
 		}
 		if err := <-saved; err != nil {
 			t.Fatal(err)
+		}
+	})
+
+	// A seeding run holds the owner's lock when it comes to a problem. An
+	// edit must therefore not hold that problem while it waits for the lock:
+	// Postgres would have to abort one of the two.
+	t.Run("an edit does not deadlock with a holder of the owner's lock", func(t *testing.T) {
+		f := setup(t)
+		img := image(t, f, f.ada, images.StateReady)
+		p := mustCreate(t, f, f.ada)
+		actor := domain.Actor{Kind: domain.ActorHuman, UserID: f.ada}
+		edit := func(svc *problems.Service, prompt string) error {
+			_, err := svc.Edit(ctx, actor, p.ID, p.ETag(), problems.EditInput{ChangeKind: problems.ChangeMinor, Prompt: &prompt})
+			return err
+		}
+		other := make(chan error, 1)
+		err := f.s.WithTx(ctx, func(tx store.Store) error {
+			if err := tx.Tags().LockOwner(ctx, f.ada); err != nil {
+				return err
+			}
+			go func() { other <- edit(f.probs, "![a](image:"+img.String()+")") }()
+			// Time for the other edit to take what it takes before it waits.
+			time.Sleep(300 * time.Millisecond)
+			return edit(problems.NewService(tx.Problems(), store.ProblemsTx(tx), domain.SystemClock{}, ids), "first")
+		})
+		if err != nil {
+			t.Errorf("the holder of the lock: %v", err)
+		}
+		// The other edit comes second and finds its ETag stale.
+		var pe *platform.Problem
+		if err := <-other; !errors.As(err, &pe) || pe.Status != http.StatusPreconditionFailed {
+			t.Errorf("the waiting edit = %v, want 412", err)
 		}
 	})
 
