@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/chan-labs/quizzotic/internal/domain"
@@ -76,6 +77,38 @@ func (r imageRepo) ListReady(ctx context.Context, ownerID, after domain.ID, limi
 	rows, err := r.q.QueryContext(ctx, `SELECT `+imageCols+` FROM images
 		WHERE owner_id = ? AND state = 'ready' AND id > ? ORDER BY id LIMIT ?`,
 		ownerID.String(), after.String(), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []images.Image
+	for rows.Next() {
+		i, err := scanImage(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, i)
+	}
+	return out, rows.Err()
+}
+
+// Lookup implements images.Repo.
+func (r imageRepo) Lookup(ctx context.Context, ownerID domain.ID, ids []domain.ID) ([]images.Image, error) {
+	var out []images.Image
+	for chunk := range slices.Chunk(ids, imageRefChunk) {
+		got, err := r.lookupChunk(ctx, ownerID, chunk)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, got...)
+	}
+	return out, nil
+}
+
+func (r imageRepo) lookupChunk(ctx context.Context, ownerID domain.ID, ids []domain.ID) ([]images.Image, error) {
+	marks, args := idArgs([]any{ownerID.String()}, ids)
+	rows, err := r.q.QueryContext(ctx, `SELECT `+imageCols+` FROM images
+		WHERE owner_id = ? AND state = 'ready' AND id IN (`+marks+`)`, args...)
 	if err != nil {
 		return nil, err
 	}

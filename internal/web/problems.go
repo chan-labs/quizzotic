@@ -205,6 +205,8 @@ type editData struct {
 	Conflict bool
 	Notice   string
 	Preview  previewData
+	// Upload is nil when images cannot be uploaded.
+	Upload *imageUpload
 }
 
 var notices = map[string]string{
@@ -391,7 +393,7 @@ func (w *Web) editorError(rw http.ResponseWriter, r *http.Request, owner domain.
 func (w *Web) renderEditor(rw http.ResponseWriter, r *http.Request, status int, owner domain.ID, f problemForm, errs []platform.FieldError, conflict bool, notice string) {
 	f.pad()
 	d := editData{F: f, Tags: w.activeTags(r.Context(), owner), Errors: errs, Conflict: conflict, Notice: notice,
-		Preview: buildPreview(f)}
+		Upload: w.uploadControl(), Preview: buildPreview(f, w.previewMarkdown(r.Context(), owner, f))}
 	title := "New problem"
 	if !f.IsNew() {
 		title = "Edit problem"
@@ -426,9 +428,18 @@ type previewData struct {
 	Expl      template.HTML
 }
 
-func buildPreview(f problemForm) previewData {
+// previewMarkdown renders what buildPreview shows of f.
+func (w *Web) previewMarkdown(ctx context.Context, owner domain.ID, f problemForm) renderFunc {
+	texts := []string{f.Prompt, f.Explanation}
+	if f.Type == problems.TypeOpen {
+		texts = append(texts, f.Reference)
+	}
+	return w.markdownFor(ctx, owner, texts...)
+}
+
+func buildPreview(f problemForm, md renderFunc) previewData {
 	d := previewData{Type: f.Type, Choices: f.Choices, Multiple: f.Multiple, Blanks: f.Blanks}
-	d.Prompt = RenderMarkdown(f.Prompt)
+	d.Prompt = md(f.Prompt)
 	if f.Type == problems.TypeCloze {
 		// Only markers in text become blanks; the replacement is a fixed tag.
 		d.Prompt = replaceBlanks(d.Prompt, func(string, string) string {
@@ -436,19 +447,25 @@ func buildPreview(f problemForm) previewData {
 		})
 	}
 	if f.Type == problems.TypeOpen {
-		d.Reference = RenderMarkdown(f.Reference)
+		d.Reference = md(f.Reference)
 		d.Rubric = lines(f.Rubric)
 	}
-	d.Expl = RenderMarkdown(f.Explanation)
+	d.Expl = md(f.Explanation)
 	return d
 }
 
 // problemPreview renders the editor's current fields as a learner would see
 // them. It is a fragment for the small script in /static/problem-editor.js.
 func (w *Web) problemPreview(rw http.ResponseWriter, r *http.Request) {
+	actor, ok := sessionActor(r)
+	if !ok {
+		http.Error(rw, "no session", http.StatusUnauthorized)
+		return
+	}
 	f := parseProblemForm(r)
 	var buf bytes.Buffer
-	if err := w.prob.preview.ExecuteTemplate(&buf, "preview", buildPreview(f)); err != nil {
+	md := w.previewMarkdown(r.Context(), actor.UserID, f)
+	if err := w.prob.preview.ExecuteTemplate(&buf, "preview", buildPreview(f, md)); err != nil {
 		w.failProblemPage(rw, "render preview", err)
 		return
 	}

@@ -155,7 +155,8 @@ func (s *Service) Upload(ctx context.Context, actor domain.Actor, data []byte) (
 		}
 		img, created = Image{
 			ID: s.ids.New(), OwnerID: owner, SHA256: hash, MediaType: file.Type, Bytes: size,
-			Width: file.Width, Height: file.Height, Frames: file.Frames, State: StatePending,
+			Width: file.Width, Height: file.Height, Frames: file.Frames,
+			State:             StatePending,
 			UnreferencedSince: now, CreatedBy: actor, CreatedAt: now,
 		}, true
 		return r.Insert(ctx, owner, img)
@@ -218,6 +219,27 @@ func (s *Service) List(ctx context.Context, ownerID domain.ID, p platform.Page) 
 	return out, next, nil
 }
 
+// QuotaBytes is how much each user may store.
+func (s *Service) QuotaBytes() int64 { return s.o.QuotaBytes }
+
+// Used is what the owner's images take of the quota.
+func (s *Service) Used(ctx context.Context, ownerID domain.ID) (_ int64, err error) {
+	ctx, end := platform.TraceMethod(ctx, "images.Used")
+	defer end(&err)
+	return s.repo.Usage(ctx, ownerID)
+}
+
+// Lookup returns the owner's ready images among ids, in no particular order, so
+// a page can describe all its images with one call.
+func (s *Service) Lookup(ctx context.Context, ownerID domain.ID, ids []domain.ID) (_ []Image, err error) {
+	ctx, end := platform.TraceMethod(ctx, "images.Lookup")
+	defer end(&err)
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	return s.repo.Lookup(ctx, ownerID, ids)
+}
+
 // Content is an image file being read. The caller closes Body, once it has
 // finished writing it: a still's memory is counted until then.
 type Content struct {
@@ -238,7 +260,7 @@ func (s *Service) Open(ctx context.Context, img Image, still bool) (_ Content, e
 	if !s.Enabled() {
 		return Content{}, NotConfigured()
 	}
-	if still && img.animated() {
+	if still && img.Animated() {
 		return s.openStill(ctx, img)
 	}
 	body, err := s.get(ctx, img)

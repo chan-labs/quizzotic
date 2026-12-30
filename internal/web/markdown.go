@@ -19,9 +19,11 @@ import (
 const codeBlockOpen = `<pre tabindex="0" role="group" aria-label="Code block">`
 
 // RenderMarkdown converts untrusted Markdown to HTML that is safe to embed.
-func RenderMarkdown(src string) template.HTML {
+func RenderMarkdown(src string) template.HTML { return renderMarkdown(src, uploaded(nil)) }
+
+func renderMarkdown(src string, images markdown.Uploaded) template.HTML {
 	var buf bytes.Buffer
-	if err := markdown.Convert([]byte(src), &buf); err != nil {
+	if err := markdown.Render([]byte(src), &buf, images); err != nil {
 		return template.HTML(template.HTMLEscapeString(src)) //nolint:gosec // G203: HTML-escaped source
 	}
 	// Source text is escaped, so "<pre>" is only goldmark's.
