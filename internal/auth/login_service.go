@@ -237,8 +237,12 @@ func (s *LoginService) exchange(ctx context.Context, endpoint, code, verifier st
 		"grant_type":    {"authorization_code"},
 		"code":          {code},
 		"redirect_uri":  {s.cfg.RedirectURL()},
-		"client_id":     {s.cfg.ClientID},
 		"code_verifier": {verifier},
+	}
+	// A client that authenticates does not repeat its ID in the body: Pocket ID
+	// v1 then ignores the Authorization header and refuses the request.
+	if s.cfg.ClientSecret == "" {
+		form.Set("client_id", s.cfg.ClientID)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
 	if err != nil {

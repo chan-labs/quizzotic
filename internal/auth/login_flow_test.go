@@ -122,6 +122,11 @@ func (f *loginIDP) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = r.ParseForm()
+	// As Pocket ID v1: client_id in the body makes it ignore the header.
+	if r.PostForm.Get("client_id") != "" {
+		http.Error(w, `{"error":"client id or secret not provided"}`, http.StatusBadRequest)
+		return
+	}
 	req, found := f.codes[r.PostForm.Get("code")]
 	delete(f.codes, r.PostForm.Get("code")) // codes are single use
 	sum := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
