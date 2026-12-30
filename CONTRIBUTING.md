@@ -80,6 +80,12 @@ also runs them against Garage. To run them against a bucket of your own, set
 `_SECRET_ACCESS_KEY`, then
 `go test -run Live -count=1 -v ./internal/bucket`.
 
+CI's `compose example` job builds the image from the branch and runs
+`dev/compose_check.py`, which starts `deploy/docker-compose.yaml`, signs two
+users in through its Pocket ID and checks images end to end. To run it yourself
+(it needs Docker and ports 80 and 443), set `QUIZZOTIC_IMAGE` and
+`QUIZZOTIC_TAG` to a locally built image.
+
 ## Local tracing
 
 ```sh

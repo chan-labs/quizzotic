@@ -9,6 +9,7 @@ Open-source spaced-repetition quiz service. Written in Go (stdlib-first), backed
 - One static binary, `quizzotic`: web UI and REST API (`serve`), MCP server (`mcp`), and a spec-driven CLI.
 - FSRS-based scheduling, with an append-only attempt history.
 - SQLite by default, Postgres optional, any OIDC IdP.
+- Pictures in problems, kept in an S3-compatible bucket you choose: see [`docs/images.md`](docs/images.md).
 
 See [`docs/spec.md`](docs/spec.md) for the full design. OpenTelemetry tracing is off by default and enabled with standard `OTEL_*` variables: see [`docs/tracing.md`](docs/tracing.md).
 

@@ -74,7 +74,18 @@ func newFakeIDP(t *testing.T) *fakeIDP {
 		}})
 	})
 	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+		// The web client has a secret: it authenticates with Basic, and, as
+		// Pocket ID v1 requires, does not also name itself in the body.
+		id, secret, basic := r.BasicAuth()
+		if !basic || id != itWebClient || secret != url.QueryEscape(itWebSecret) {
+			http.Error(w, `{"error":"invalid_client"}`, http.StatusUnauthorized)
+			return
+		}
 		_ = r.ParseForm()
+		if r.PostForm.Has("client_id") {
+			http.Error(w, `{"error":"client id or secret not provided"}`, http.StatusBadRequest)
+			return
+		}
 		f.mu.Lock()
 		nonce, ok := f.nonces[r.PostForm.Get("code")]
 		webSub := f.webSub
@@ -83,11 +94,11 @@ func newFakeIDP(t *testing.T) *fakeIDP {
 			http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
 			return
 		}
-		id := f.sign(f.priv, map[string]any{
+		idToken := f.sign(f.priv, map[string]any{
 			"iss": f.srv.URL, "sub": webSub, "aud": itWebClient, "nonce": nonce,
 			"exp": time.Now().Add(time.Hour).Unix(), "name": "Web User", "email": "web@example.com",
 		})
-		_ = json.NewEncoder(w).Encode(map[string]string{"id_token": id, "access_token": "unused", "token_type": "Bearer"})
+		_ = json.NewEncoder(w).Encode(map[string]string{"id_token": idToken, "access_token": "unused", "token_type": "Bearer"})
 	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)

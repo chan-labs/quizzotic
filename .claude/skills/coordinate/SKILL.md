@@ -6,7 +6,7 @@ argument-hint: <milestone, e.g. M2, FF, or retro> [--max-parallel N] [--auto-mer
 
 # Coordinate Quizzotic
 
-Arguments: `$ARGUMENTS`. The milestone is `M0`…`M10`, `FF` for the `Fast follow` section, or `retro`. The flags are explained in `coordinate-project`.
+Arguments: `$ARGUMENTS`. The milestone is `M0`…`M11`, `FF` for the `Fast follow` section, or `retro`. The flags are explained in `coordinate-project`.
 
 **Load the `coordinate-project` skill and follow it, with the specifics below.** It loads `delivery-tracker` for the work plan. Both are general skills kept outside this repository, in the maintainer's personal skills. If either isn't available, stop and say so; don't improvise the process from this file. Where this file or `AGENTS.md` differs from them, this repository wins.
 

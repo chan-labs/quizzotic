@@ -1,6 +1,18 @@
 # Docker Compose example: Quizzotic with Pocket ID and Garage
 
-`docker-compose.yaml` runs the published image (`ghcr.io/chan-labs/quizzotic`), [Pocket ID](https://pocket-id.org) as the identity provider, [Garage](https://garagehq.deuxfleurs.fr) as the S3-compatible bucket for images (image upload itself is not available yet), and Caddy to terminate TLS for both. It is an example to adapt, not a hardened production manifest. All hosts here are placeholders (`example.com`).
+`docker-compose.yaml` runs the published image (`ghcr.io/chan-labs/quizzotic`), [Pocket ID](https://pocket-id.org) as the identity provider, [Garage](https://garagehq.deuxfleurs.fr) as the S3-compatible bucket for [images](../docs/images.md), and Caddy to terminate TLS for both. It is an example to adapt, not a hardened production manifest. All hosts here are placeholders (`example.com`).
+
+## Upgrading from a version without images
+
+The compose file now runs Garage. Before `docker compose up -d`, **add `GARAGE_ACCESS_KEY_ID`, `GARAGE_SECRET_ACCESS_KEY` and `GARAGE_RPC_SECRET` to your existing `.env`**, or Compose stops and asks for them. These commands print the values; keep your `.env` and add them to it:
+
+```sh
+echo "GK$(openssl rand -hex 16)"    # GARAGE_ACCESS_KEY_ID
+openssl rand -hex 32                # GARAGE_SECRET_ACCESS_KEY
+openssl rand -hex 32                # GARAGE_RPC_SECRET
+```
+
+Take the new `docker-compose.yaml` and `garage.toml` with it, then `docker compose pull`. If your `quizzotic.yaml` is the new sample, or you add `builtin:art-architecture` to `storage.seed`, the art pack is added to a one-user instance on its next start.
 
 ## Prerequisites
 
@@ -47,16 +59,18 @@ The issuer URL must be reachable from the Quizzotic container at the same URL br
 
 The `garage` service runs a single Garage node with `garage.toml`. On first start it creates the `quizzotic` bucket and the access key from your `.env` values; there is nothing to run by hand. It publishes no port, so only the compose network reaches it. It keeps one copy of the data on one disk: back up `garage-data` together with the database. Set the three values once: changing them later does not update what Garage has already created.
 
-To use another S3-compatible service instead, replace the `QUIZZOTIC_IMAGES_*` variables in the compose file and remove the `garage` service.
+To use another S3-compatible service instead, replace the `QUIZZOTIC_IMAGES_*` variables in the compose file with [its settings](../docs/images.md), and remove the `garage` service and Quizzotic's `depends_on` entry for it.
 
 ## Volumes
 
 | Volume | Holds | Back it up |
 | --- | --- | --- |
-| `quizzotic-data` | SQLite database at `/data/quizzotic.db` | Yes. Or use `quizzotic admin export`. |
+| `quizzotic-data` | SQLite database at `/data/quizzotic.db` | Yes. See the note below before relying on [an export](../docs/export.md) instead. |
 | `pocket-id-data` | Pocket ID database, keys, uploads | Yes, together with `POCKET_ID_ENCRYPTION_KEY`. |
 | `garage-data` | Image bucket (objects and Garage metadata) | Yes. |
 | `caddy-data` | Issued certificates | Optional. |
+
+Exports in the older JSON format (version 1) contain no pictures or picture records, so until your release writes ZIP exports, back up the database and the bucket (`garage-data`).
 
 A one-shot `quizzotic-data-init` service makes `quizzotic-data` writable for the image's non-root user (numeric uid/gid 65532, so Kubernetes `runAsNonRoot` works without a `runAsUser` override). To use PostgreSQL instead, set `storage.url` to a `postgres://` or `postgresql://` URL and drop the volume.
 
@@ -70,7 +84,7 @@ If `storage.seed` lists packs, they are applied on start only when the instance 
 
 ## Health checks
 
-The Quizzotic image is distroless: it has no shell or `curl`, so Compose cannot run a healthcheck inside it. The `quizzotic-health` service shares Quizzotic's network namespace and polls `http://localhost:8080/healthz` every 30 seconds, so `docker compose ps` shows it as `healthy`. `/readyz` additionally reports store and JWKS state. If you recreate only `quizzotic`, run `docker compose up -d` again so the probe re-attaches.
+The Quizzotic image is distroless: it has no shell or `curl`, so Compose cannot run a healthcheck inside it. The `quizzotic-health` service polls `http://quizzotic:8080/healthz` every 30 seconds, so `docker compose ps` shows it as `healthy`. `/readyz` additionally reports store and JWKS state.
 
 ## Image tags
 
@@ -78,4 +92,4 @@ The Quizzotic image is distroless: it has no shell or `curl`, so Compose cannot 
 
 ## Local trial without public DNS
 
-Set `URL_SCHEME=http` and use hostnames that resolve to this machine (for example entries in `/etc/hosts`). Note that browsers only accept `Secure` cookies and passkeys on plain HTTP for `localhost`, so a full browser sign-in may not work this way; use real HTTPS hostnames for that.
+The stack needs HTTPS: Quizzotic refuses a plain-HTTP issuer anywhere but on a loopback host, so `URL_SCHEME=http` does not let you sign in. To try Quizzotic on your own machine, use `mise run dev` ([CONTRIBUTING.md](../CONTRIBUTING.md#run-it-locally)).
