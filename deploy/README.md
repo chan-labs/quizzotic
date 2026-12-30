@@ -4,7 +4,15 @@
 
 ## Upgrading from a version without images
 
-The compose file now runs Garage. Before `docker compose up -d`, **add `GARAGE_ACCESS_KEY_ID`, `GARAGE_SECRET_ACCESS_KEY` and `GARAGE_RPC_SECRET` to your existing `.env`** (the commands are in step 1 below), or Compose stops and asks for them. Take the new `docker-compose.yaml` and `garage.toml` with it, then `docker compose pull`. If your `quizzotic.yaml` is the new sample, or you add `builtin:art-architecture` to `storage.seed`, the art pack is added to a one-user instance on its next start.
+The compose file now runs Garage. Before `docker compose up -d`, **add `GARAGE_ACCESS_KEY_ID`, `GARAGE_SECRET_ACCESS_KEY` and `GARAGE_RPC_SECRET` to your existing `.env`**, or Compose stops and asks for them. These commands print the values; keep your `.env` and add them to it:
+
+```sh
+echo "GK$(openssl rand -hex 16)"    # GARAGE_ACCESS_KEY_ID
+openssl rand -hex 32                # GARAGE_SECRET_ACCESS_KEY
+openssl rand -hex 32                # GARAGE_RPC_SECRET
+```
+
+Take the new `docker-compose.yaml` and `garage.toml` with it, then `docker compose pull`. If your `quizzotic.yaml` is the new sample, or you add `builtin:art-architecture` to `storage.seed`, the art pack is added to a one-user instance on its next start.
 
 ## Prerequisites
 
@@ -57,10 +65,12 @@ To use another S3-compatible service instead, replace the `QUIZZOTIC_IMAGES_*` v
 
 | Volume | Holds | Back it up |
 | --- | --- | --- |
-| `quizzotic-data` | SQLite database at `/data/quizzotic.db` | Yes. Or see [export and import](../docs/export.md). |
+| `quizzotic-data` | SQLite database at `/data/quizzotic.db` | Yes. See the note below before relying on [an export](../docs/export.md) instead. |
 | `pocket-id-data` | Pocket ID database, keys, uploads | Yes, together with `POCKET_ID_ENCRYPTION_KEY`. |
 | `garage-data` | Image bucket (objects and Garage metadata) | Yes. |
 | `caddy-data` | Issued certificates | Optional. |
+
+Exports in the older JSON format (version 1) contain no pictures or picture records, so until your release writes ZIP exports, back up the database and the bucket (`garage-data`).
 
 A one-shot `quizzotic-data-init` service makes `quizzotic-data` writable for the image's non-root user (numeric uid/gid 65532, so Kubernetes `runAsNonRoot` works without a `runAsUser` override). To use PostgreSQL instead, set `storage.url` to a `postgres://` or `postgresql://` URL and drop the volume.
 

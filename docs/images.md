@@ -36,7 +36,7 @@ Set the two keys through the environment (below). Garage always accepts path-sty
 
 ### Cloudflare R2
 
-1. In the Cloudflare dashboard, open **R2 object storage**. If the account has no R2 subscription yet, [complete the checkout](https://developers.cloudflare.com/r2/get-started/s3/) first; see [pricing](https://developers.cloudflare.com/r2/pricing/).
+1. In the Cloudflare dashboard, open **R2 object storage**. If the account has no R2 subscription yet, [complete the checkout](https://developers.cloudflare.com/r2/get-started/) first; see [pricing](https://developers.cloudflare.com/r2/pricing/).
 2. Create a bucket. Leave [public access](https://developers.cloudflare.com/r2/buckets/public-buckets/) off.
 3. Under **Account Details**, choose **Manage** next to **API Tokens**, then create an [API token](https://developers.cloudflare.com/r2/api/tokens/) with the **Object Read & Write** permission, scoped to that one bucket.
 4. Copy the **Access Key ID** and **Secret Access Key**. The secret is shown once.
@@ -106,7 +106,7 @@ Objects are stored as `<prefix><owner id>/<image id>`. Two instances with the sa
 
 ### Backing up
 
-The database says which images exist and the bucket holds the files, so back up both: the database first, then the bucket. Restoring a database without its bucket leaves alt text where the pictures were. For moving a user's data with `quizzotic admin export`, see [export and import](export.md). The compose example's volumes are listed in [deploy/README.md](../deploy/README.md#volumes).
+The database says which images exist and the bucket holds the files, so back up both: the database first, then the bucket. Restoring a database without its bucket leaves alt text where the pictures were. Exports in the older JSON format (version 1) contain no pictures or picture records, so until your release writes ZIP exports, moving or backing up pictures means the database and the bucket; see [export and import](export.md). The compose example's volumes are listed in [deploy/README.md](../deploy/README.md#volumes).
 
 ## Adding images to problems
 
