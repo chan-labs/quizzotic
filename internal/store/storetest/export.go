@@ -729,16 +729,19 @@ func runExport(t *testing.T, newStore NewStore) {
 			},
 		}
 		for name, mutate := range cases {
-			entries := ArchiveEntries(t, archive)
-			mutate(entries)
-			dst, _ := newStore(t)
-			to := NewMemoryBucket()
-			if _, err := ImportBytes(t, dst, PackArchive(t, entries), export.WithBucket(to)); !errors.Is(err, export.ErrInvalid) {
-				t.Errorf("%s: err = %v, want ErrInvalid", name, err)
-			}
-			if has, _ := dst.Export().HasUsers(ctx); has || len(to.Objects) != 0 {
-				t.Errorf("%s: a refused import left rows or files behind", name)
-			}
+			// A subtest each, so that every case's store is closed before the next.
+			t.Run(name, func(t *testing.T) {
+				entries := ArchiveEntries(t, archive)
+				mutate(entries)
+				dst, _ := newStore(t)
+				to := NewMemoryBucket()
+				if _, err := ImportBytes(t, dst, PackArchive(t, entries), export.WithBucket(to)); !errors.Is(err, export.ErrInvalid) {
+					t.Errorf("err = %v, want ErrInvalid", err)
+				}
+				if has, _ := dst.Export().HasUsers(ctx); has || len(to.Objects) != 0 {
+					t.Errorf("a refused import left rows or files behind", name)
+				}
+			})
 		}
 		dst, _ := newStore(t)
 		if _, err := ImportBytes(t, dst, archive[:len(archive)-30], export.WithBucket(NewMemoryBucket())); !errors.Is(err, export.ErrInvalid) {
