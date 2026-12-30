@@ -16,6 +16,7 @@ import (
 	"github.com/chan-labs/quizzotic/internal/auth"
 	"github.com/chan-labs/quizzotic/internal/config"
 	"github.com/chan-labs/quizzotic/internal/domain"
+	"github.com/chan-labs/quizzotic/internal/images"
 	"github.com/chan-labs/quizzotic/internal/me"
 	"github.com/chan-labs/quizzotic/internal/metrics"
 	"github.com/chan-labs/quizzotic/internal/openapi"
@@ -190,6 +191,11 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, opts Opti
 	}
 	hopts = append(hopts, authOpts...)
 	hopts = append(hopts, WithScheduling(cfg.Scheduling))
+	imageOpts, err := imageOptions(cfg.Images)
+	if err != nil {
+		return err
+	}
+	hopts = append(hopts, WithImages(imageOpts))
 
 	readTimeout := ReadTimeout
 	if opts.ReadTimeout > 0 {
@@ -286,6 +292,7 @@ type HandlerOption func(*handlerOptions)
 
 type handlerOptions struct {
 	web     *auth.LoginHandler
+	images  images.Options
 	me      *me.Service
 	tags    *tags.Service
 	site    *web.Web

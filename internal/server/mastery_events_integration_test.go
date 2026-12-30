@@ -70,7 +70,13 @@ func startRunEnvOpts(t *testing.T, idp *fakeIDP, dbPath string, seeds []string, 
 	}
 
 	srv := serverrun.StartWith(t, &cfg, opts)
-	base := srv.URL
+	return newRunClientEnv(t, idp, srv.URL, dbPath), srv.Stop
+}
+
+// newRunClientEnv is the client side of a running server: its URL, a second
+// connection to its database and the usual users' tokens.
+func newRunClientEnv(t *testing.T, idp *fakeIDP, base, dbPath string) *probEnv {
+	t.Helper()
 	st, err := sqlite.Open(t.Context(), dbPath)
 	if err != nil {
 		t.Fatal(err)
@@ -80,8 +86,9 @@ func startRunEnvOpts(t *testing.T, idp *fakeIDP, dbPath string, seeds []string, 
 	return &probEnv{
 		itEnv: &itEnv{idp: idp, srv: &httptest.Server{URL: base}, st: st},
 		human: idp.access("quizzotic-cli", "author-sub", with("name", "Author"), with("email", "author@example.com")),
+		// An agent acts as the human named in sub.
 		agent: idp.access("quizzotic-agent", "author-sub"),
-	}, srv.Stop
+	}
 }
 
 // total returns the tag's cards_total from the mastery row the server keeps.

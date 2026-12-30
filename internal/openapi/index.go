@@ -35,6 +35,8 @@ type Operation struct {
 	// Body is the JSON request body, or nil when the operation has none or
 	// only a non-JSON one.
 	Body *Body
+	// NoCLI is set by x-quizzotic-cli: false: no CLI command is generated.
+	NoCLI bool
 	// CLIColumns is x-quizzotic-cli-columns.
 	CLIColumns []string
 	// MCP is x-quizzotic-mcp: the operation is exposed as an MCP tool.
@@ -127,6 +129,7 @@ func Operations(spec []byte) ([]Operation, error) {
 				Security    []map[string]any `yaml:"security"`
 				Parameters  []any            `yaml:"parameters"`
 				RequestBody any              `yaml:"requestBody"`
+				CLI         *bool            `yaml:"x-quizzotic-cli"`
 				CLIColumns  []string         `yaml:"x-quizzotic-cli-columns"`
 				MCP         bool             `yaml:"x-quizzotic-mcp"`
 				MCPHint     string           `yaml:"x-quizzotic-mcp-hint"`
@@ -152,6 +155,7 @@ func Operations(spec []byte) ([]Operation, error) {
 				Summary: strings.TrimSpace(op.Summary), Description: strings.TrimSpace(op.Description),
 				Params: params, Body: body, CLIColumns: op.CLIColumns, MCP: op.MCP,
 				MCPHint: strings.TrimSpace(op.MCPHint),
+				NoCLI:   op.CLI != nil && !*op.CLI,
 			}
 			if len(op.Tags) > 0 {
 				o.Tag = op.Tags[0]

@@ -9,7 +9,8 @@
 // action is the part of its operationId after the first dot, in kebab case
 // (problems.createBatch -> problems create-batch). Path parameters are
 // positional arguments, query and header parameters are flags, and the request
-// body comes from --data and --set.
+// body comes from --data and --set. An operation marked x-quizzotic-cli: false
+// has no command.
 package cli
 
 import (
@@ -66,7 +67,7 @@ type command struct {
 func commands(ops []openapi.Operation) []command {
 	var out []command
 	for _, op := range ops {
-		if op.ID == "" {
+		if op.ID == "" || op.NoCLI {
 			continue
 		}
 		prefix, rest, ok := strings.Cut(op.ID, ".")

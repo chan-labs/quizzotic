@@ -62,18 +62,23 @@ func Idempotency(repo IdempotencyRepo, clock domain.Clock, userID func(context.C
 				return
 			}
 
-			r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
-			body, err := io.ReadAll(r.Body)
-			if err != nil {
-				var mbe *http.MaxBytesError
-				if errors.As(err, &mbe) {
-					WriteError(w, r, NewProblem(TypeTooLarge, http.StatusRequestEntityTooLarge, "request body too large"))
-				} else {
-					WriteError(w, r, BadRequest("could not read request body"))
+			// A body already read by earlier middleware (a raw image upload) has
+			// its own size limit and is not read again. Only its hash is stored.
+			body, buffered := BufferedBody(r.Context())
+			if !buffered {
+				r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
+				var err error
+				if body, err = io.ReadAll(r.Body); err != nil {
+					var mbe *http.MaxBytesError
+					if errors.As(err, &mbe) {
+						WriteError(w, r, NewProblem(TypeTooLarge, http.StatusRequestEntityTooLarge, "request body too large"))
+					} else {
+						WriteError(w, r, BadRequest("could not read request body"))
+					}
+					return
 				}
-				return
+				r.Body = io.NopCloser(bytes.NewReader(body))
 			}
-			r.Body = io.NopCloser(bytes.NewReader(body))
 			hash := requestHash(r, body)
 
 			// Serialize concurrent requests with the same key so the later one
