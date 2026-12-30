@@ -23,7 +23,10 @@
     })
       .then(function (r) { return r.ok ? r.text() : null; })
       .then(function (html) {
-        if (html !== null && mine === seq) target.innerHTML = html;
+        if (html === null || mine !== seq) return;
+        // images.js keeps the images that are already shown.
+        if (window.quizzoticSwapPreview) window.quizzoticSwapPreview(target, html);
+        else target.innerHTML = html;
       })
       .catch(function () { /* keep the last good preview */ });
   }

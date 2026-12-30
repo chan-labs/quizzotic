@@ -31,3 +31,4 @@ button.primary { background: var(--accent); color: var(--accent-text); border-co
 .image-item button { margin-right: 0.5rem; }
 .image-thumb { display: block; max-height: 8rem; width: auto; margin-bottom: 0.5rem; }
 .image-item label { display: block; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
