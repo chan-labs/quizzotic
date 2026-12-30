@@ -273,6 +273,15 @@ def export_and_restore(owner, images):
         f.write("services:\n  quizzotic:\n    environment:\n"
                 "      QUIZZOTIC_STORAGE_URL: sqlite:///data/restored.db\n"
                 "      QUIZZOTIC_IMAGES_PREFIX: restored/\n")
+    # TEMPORARY, to show that the check fails: drop the newest picture.
+    dropped, broken = max(images), io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(archive)) as z, zipfile.ZipFile(broken, "w") as out:
+        for name in z.namelist():
+            if name == "missing.json":
+                out.writestr(name, json.dumps({"missing": [{"image_id": dropped, "reason": "not_found"}]}))
+            elif name != "images/" + dropped:
+                out.writestr(name, z.read(name))
+    archive = broken.getvalue()
     compose(*admin, "import", *config, files=(restored,), input=archive)
     compose("up", "-d", "--wait", "--wait-timeout", "180", files=(restored,))
     wait_healthz()
