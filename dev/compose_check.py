@@ -37,8 +37,6 @@ TMP = tempfile.mkdtemp(prefix="quizzotic-compose-")
 VALUES = {}  # what deploy/.env would set, given to compose in its environment
 CA = os.path.join(TMP, "ca.crt")
 FILES = ["docker-compose.yaml"]  # grows with the files the run adds
-TLS = ssl.create_default_context()
-TLS.minimum_version = ssl.TLSVersion.TLSv1_2
 
 
 def compose(*args, files=(), check=True):
@@ -54,7 +52,9 @@ class HTTPS(http.client.HTTPSConnection):
 
     def connect(self):
         raw = socket.create_connection(("127.0.0.1", 443), self.timeout)
-        self.sock = TLS.wrap_socket(raw, server_hostname=self.host)
+        context = ssl.create_default_context(cafile=CA)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        self.sock = context.wrap_socket(raw, server_hostname=self.host)
 
 
 class Browser:
@@ -271,7 +271,6 @@ def run():
 
     compose("cp", "caddy:/data/caddy/pki/authorities/local/root.crt", CA)
     os.chmod(CA, 0o644)  # Quizzotic runs as another user
-    TLS.load_verify_locations(CA)
     trust = os.path.join(TMP, "trust-caddy.yaml")
     with open(trust, "w") as f:
         f.write("services:\n  quizzotic:\n    environment:\n      SSL_CERT_FILE: /caddy-ca.crt\n"
