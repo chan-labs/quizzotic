@@ -87,7 +87,7 @@ func TestRunWebImagesInPages(t *testing.T) {
 		`<a href="https://images.example.com/x.png">a distant picture</a>`,
 		imgTag(explanation, `alt="the why" width="32" height="12">`),
 		imgTag(reference, `alt="the how" width="31" height="11">`),
-		`data-image-url="/api/v1/images"`, `data-image-max="`,
+		`data-image-max="`,
 		`<div class="image-upload" data-for="prompt" hidden>`,
 		`<div class="image-upload" data-for="reference_answer" hidden>`,
 		`<div class="image-upload" data-for="explanation" hidden>`,
@@ -167,7 +167,7 @@ func TestRunWebImagesStorageAndNoBucket(t *testing.T) {
 		web := e.webSession(t)
 		code, editor := web.page(t, "/problems/new")
 		if code != http.StatusOK || strings.Contains(editor, "image-upload") || strings.Contains(editor, `type="file"`) ||
-			strings.Contains(editor, "data-image-url") {
+			strings.Contains(editor, "data-image-max") {
 			t.Errorf("editor with no bucket = %d:\n%s", code, editor)
 		}
 		_, page := web.page(t, "/settings")

@@ -5,8 +5,8 @@
 (function () {
   "use strict";
   var form = document.getElementById("problem-form");
-  if (!form || !form.getAttribute("data-image-url") || !window.FormData || !window.XMLHttpRequest) return;
-  var uploadURL = form.getAttribute("data-image-url");
+  if (!form || !form.hasAttribute("data-image-max") || !window.FormData || !window.XMLHttpRequest) return;
+  var uploadURL = "/api/v1/images";
   var maxBytes = Number(form.getAttribute("data-image-max"));
 
   var fields = []; // {box, area, list, used}

@@ -14,7 +14,7 @@
 {{if .Errors}}<ul class="errors" role="alert">{{range .Errors}}<li><strong>{{.Field}}</strong>: {{.Detail}}</li>{{end}}</ul>{{end}}
 
 <div class="editor">
-<form method="post" action="{{if $f.IsNew}}/problems{{else}}/problems/{{$f.ID}}{{end}}" id="problem-form"{{with .Upload}} data-image-url="{{.URL}}" data-image-max="{{.MaxBytes}}"{{end}}>
+<form method="post" action="{{if $f.IsNew}}/problems{{else}}/problems/{{$f.ID}}{{end}}" id="problem-form"{{with .Upload}} data-image-max="{{.MaxBytes}}"{{end}}>
   <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
   <input type="hidden" name="type" value="{{$f.Type}}">
   {{if not $f.IsNew}}<input type="hidden" name="etag" value="{{$f.ETag}}">{{end}}

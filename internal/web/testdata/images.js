@@ -23,13 +23,15 @@ function element(tag) {
   return el;
 }
 
+const file = (n) => "/api/v1/images/g" + n + "/content";
+
 // gif is an animated image whose file or still has already failed to load when
 // broken is set.
 function gif(n, broken) {
   const img = element("img");
   img.className = "qz-image";
   img.alt = "gif " + n;
-  img.attrs = { src: "/g" + n, "data-still": "/g" + n + "?still=true" };
+  img.attrs = { src: file(n), "data-still": file(n) + "?still=true" };
   img.complete = true;
   img.naturalWidth = broken ? 0 : 10;
   return img;
@@ -57,17 +59,17 @@ function run(imgs, reduced) {
 {
   const imgs = [gif(1, true), gif(2, true), gif(3, true)];
   const { probes, timers } = run(imgs, true);
-  assert.deepStrictEqual(probes.map((p) => p.url), ["/g1?still=true"], "one load at a time");
+  assert.deepStrictEqual(probes.map((p) => p.url), [file(1) + "?still=true"], "one load at a time");
   probes[0].onerror();
   assert.strictEqual(timers.length, 1, "a failed still waits");
-  assert.strictEqual(probes[1].url, "/g2?still=true", "and the next one loads meanwhile");
+  assert.strictEqual(probes[1].url, file(2) + "?still=true", "and the next one loads meanwhile");
   probes[1].onload();
-  assert.strictEqual(imgs[1].attrs.src, "/g2?still=true");
+  assert.strictEqual(imgs[1].attrs.src, file(2) + "?still=true");
   probes[2].onload();
   timers[0].f();
-  assert.strictEqual(probes[3].url, "/g1?still=true", "then it is tried again");
+  assert.strictEqual(probes[3].url, file(1) + "?still=true", "then it is tried again");
   probes[3].onload();
-  assert.strictEqual(imgs[0].attrs.src, "/g1?still=true");
+  assert.strictEqual(imgs[0].attrs.src, file(1) + "?still=true");
   assert.ok(imgs.every((i) => i.isConnected));
 }
 
@@ -95,16 +97,16 @@ function run(imgs, reduced) {
   click();
   assert.strictEqual(button.textContent, "Play");
   probes[0].onload();
-  assert.strictEqual(img.attrs.src, "/g1?still=true");
+  assert.strictEqual(img.attrs.src, file(1) + "?still=true");
   click();
   probes[1].onload();
-  assert.strictEqual(img.attrs.src, "/g1");
+  assert.strictEqual(img.attrs.src, file(1));
   // Changing one's mind before the still has loaded leaves it playing.
   click();
   click();
   probes[2].onload();
   probes[3].onload();
-  assert.strictEqual(img.attrs.src, "/g1");
+  assert.strictEqual(img.attrs.src, file(1));
 }
 
 // Under reduced motion the button offers Play, and nothing is loaded.

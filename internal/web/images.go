@@ -101,17 +101,14 @@ func referenceAnswer(payload json.RawMessage) string {
 }
 
 // imageUpload is what the editor's upload controls need.
-type imageUpload struct {
-	URL      string
-	MaxBytes int64
-}
+type imageUpload struct{ MaxBytes int64 }
 
 // uploadControl is nil when uploading is off.
 func (w *Web) uploadControl() *imageUpload {
 	if w.images == nil || !w.images.Enabled() {
 		return nil
 	}
-	return &imageUpload{URL: platform.APIPrefix + "/images", MaxBytes: w.images.MaxBytes()}
+	return &imageUpload{MaxBytes: w.images.MaxBytes()}
 }
 
 // imageStorage is the Settings page's line about stored images.

@@ -16,6 +16,13 @@
   var RETRY_MS = [1000, 3000, 5000, 10000];
   var reduced = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
 
+  // contentURL is an image's file, or its first frame. It is put together here,
+  // from the ID in the image's src, so that no text of the page becomes a URL.
+  function contentURL(img, still) {
+    var id = (img.getAttribute("src") || "").split("?")[0].split("/")[4] || "";
+    return "/api/v1/images/" + encodeURIComponent(id) + "/content" + (still ? "?still=true" : "");
+  }
+
   // Loads run one at a time, so a page never asks for more stills at once than
   // the server cuts for one user. One that failed goes to the back of the line
   // after a wait, so it holds up no other.
@@ -84,7 +91,7 @@
     state.chosen = still;
     var mine = ++state.turn;
     label(img);
-    var url = still ? img.getAttribute("data-still") : state.full;
+    var url = contentURL(img, still);
     enqueue({
       url: url,
       tries: 0,
@@ -126,7 +133,7 @@
 
   function setUp(img) {
     if (img.qz) return;
-    img.qz = { chosen: null, turn: 0, button: null, retrying: false, full: img.getAttribute("src") };
+    img.qz = { chosen: null, turn: 0, button: null, retrying: false };
     if (img.getAttribute("data-still")) {
       var button = document.createElement("button");
       button.type = "button";
