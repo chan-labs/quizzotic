@@ -9,8 +9,8 @@
 // action is the part of its operationId after the first dot, in kebab case
 // (problems.createBatch -> problems create-batch). Path parameters are
 // positional arguments, query and header parameters are flags, and the request
-// body comes from --data and --set. An operation marked x-quizzotic-cli: false
-// has no command.
+// body comes from --data and --set. An operation with a binary request body
+// also takes --file, and one with a binary response takes --out.
 package cli
 
 import (
@@ -54,6 +54,9 @@ type Env struct {
 	// OpenBrowser starts the user's browser on a URL (login). Defaults to the
 	// platform opener.
 	OpenBrowser func(url string) error
+	// IsTerminal reports whether output goes to a terminal, which never gets a
+	// binary response. Defaults to checking for a character device.
+	IsTerminal func(io.Writer) bool
 	// Sleep waits between device-flow polls. Defaults to a timer.
 	Sleep func(context.Context, time.Duration) error
 }
@@ -67,7 +70,7 @@ type command struct {
 func commands(ops []openapi.Operation) []command {
 	var out []command
 	for _, op := range ops {
-		if op.ID == "" || op.NoCLI {
+		if op.ID == "" {
 			continue
 		}
 		prefix, rest, ok := strings.Cut(op.ID, ".")
@@ -226,13 +229,24 @@ func (c command) run(ctx context.Context, args []string, env Env) int {
 		fs.StringVar(&data, "data", "", "request body: @file.json, or - for stdin")
 		fs.Var(&sets, "set", "set a body field: key=value (repeatable; dotted keys nest). A field the schema types as string keeps the raw text (2024 stays \"2024\"); any other field parses as a JSON literal (true, 12, null, [\"x\"]) or falls back to text")
 	}
+	var file, out string
+	if op.Upload != nil {
+		usage := "send this file as the request body, or - for stdin"
+		if op.Body != nil {
+			usage += " (instead of --data and --set)"
+		}
+		fs.StringVar(&file, "file", "", usage)
+	}
+	if len(op.Download) > 0 {
+		fs.StringVar(&out, "out", "", "save the response file to this path, or - for stdout (the default when stdout is not a terminal)")
+	}
 	type param struct {
 		p    openapi.Parameter
 		vals *repeated
 	}
 	var flagged []param
 	for _, p := range op.Params {
-		if (p.In != "query" && p.In != "header") || reserved[flagName(p.Name)] {
+		if (p.In != "query" && p.In != "header") || reserved[flagName(p.Name)] || fs.Lookup(flagName(p.Name)) != nil {
 			continue
 		}
 		vals := &repeated{}
@@ -267,6 +281,17 @@ func (c command) run(ctx context.Context, args []string, env Env) int {
 		return 2
 	}
 
+	if len(op.Download) > 0 {
+		if *output != "json" {
+			fmt.Fprintf(env.Stderr, "quizzotic: %s %s returns a file; --output does not apply\n", c.resource, c.action)
+			return 2
+		}
+		if (out == "" || out == "-") && env.IsTerminal(env.Stdout) {
+			fmt.Fprintln(env.Stderr, "quizzotic: the response is a binary file, not written to a terminal: use --out <path> or redirect stdout")
+			return 2
+		}
+	}
+
 	path := op.Path
 	for i, p := range pathParams {
 		path = strings.ReplaceAll(path, "{"+p.Name+"}", url.PathEscape(pos[i]))
@@ -288,14 +313,28 @@ func (c command) run(ctx context.Context, args []string, env Env) int {
 	}
 
 	var body []byte
-	if op.Body != nil {
-		var err error
-		if body, err = buildBody(op.Body.Schema, data, sets, env.Stdin); err != nil {
-			fmt.Fprintf(env.Stderr, "quizzotic: %v\n", err)
+	var upload *uploadBody
+	if file != "" {
+		if data != "" || len(sets) > 0 {
+			fmt.Fprintln(env.Stderr, "quizzotic: --file cannot be combined with --data or --set")
 			return 2
 		}
-		if body == nil && op.Body.Required {
-			fmt.Fprintln(env.Stderr, "quizzotic: a request body is required: use --data or --set")
+		var err error
+		if upload, err = openUpload(file, env.Stdin); err != nil {
+			fmt.Fprintf(env.Stderr, "quizzotic: --file: %v\n", err)
+			return 2
+		}
+		defer upload.close()
+	} else {
+		if op.Body != nil {
+			var err error
+			if body, err = buildBody(op.Body.Schema, data, sets, env.Stdin); err != nil {
+				fmt.Fprintf(env.Stderr, "quizzotic: %v\n", err)
+				return 2
+			}
+		}
+		if body == nil && ((op.Body != nil && op.Body.Required) || (op.Upload != nil && op.Upload.Required)) {
+			fmt.Fprintf(env.Stderr, "quizzotic: a request body is required: use %s\n", bodyFlags(op))
 			return 2
 		}
 	}
@@ -327,8 +366,14 @@ func (c command) run(ctx context.Context, args []string, env Env) int {
 		req.Header[k] = v
 	}
 	req.Header.Set("Accept", "application/json")
+	if len(op.Download) > 0 {
+		req.Header.Set("Accept", strings.Join(op.Download, ", ")+", application/problem+json")
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if upload != nil {
+		upload.attach(req, uploadType(op.Upload.MediaTypes))
 	}
 	tok, err := AccessToken(ctx, env, base, wantAgent(*agent, env))
 	if err != nil {
@@ -344,6 +389,13 @@ func (c command) run(ctx context.Context, args []string, env Env) int {
 		return 1
 	}
 	defer resp.Body.Close()
+	if len(op.Download) > 0 && resp.StatusCode >= 200 && resp.StatusCode <= 299 {
+		if err := saveResponse(out, resp, op.Download, env); err != nil {
+			fmt.Fprintf(env.Stderr, "quizzotic: %v\n", err)
+			return 1
+		}
+		return 0
+	}
 	raw, err := io.ReadAll(resp.Body)
 	if err != nil {
 		fmt.Fprintf(env.Stderr, "quizzotic: reading response: %v\n", err)

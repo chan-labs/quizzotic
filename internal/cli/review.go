@@ -96,6 +96,9 @@ type apiProblem struct {
 	} `json:"errors"`
 }
 
+// markdown renders a prompt, explanation or reference answer.
+func (r *reviewer) markdown(md string) string { return renderText(md, r.base) }
+
 // call makes one API request as the human login and decodes a 2xx JSON
 // response into dst. Anything else becomes an error carrying the problem
 // details.
@@ -158,6 +161,7 @@ func httpError(resp *http.Response, raw []byte) error {
 		}
 		msg += extra.String()
 	}
+	msg = terminalSafe(msg)
 	if resp.StatusCode == http.StatusUnauthorized {
 		msg += " (run \"quizzotic login\")"
 	}
@@ -334,7 +338,7 @@ type answer struct{ value any }
 func (r *reviewer) ask(p promptProblem) (answer, error) {
 	switch p.Type {
 	case "mcq":
-		fmt.Fprintln(r.out, plainText(p.Prompt))
+		fmt.Fprintln(r.out, r.markdown(p.Prompt))
 		for i, c := range p.Payload.Choices {
 			fmt.Fprintf(r.out, "  %d. %s\n", i+1, plainText(c.Text))
 		}
@@ -355,7 +359,7 @@ func (r *reviewer) ask(p promptProblem) (answer, error) {
 			return answer{map[string]any{"selected": ids}}, nil
 		}
 	case "cloze":
-		fmt.Fprintln(r.out, plainText(clozeDisplay(p.Prompt, blankIDs(p))))
+		fmt.Fprintln(r.out, r.markdown(clozeDisplay(p.Prompt, blankIDs(p))))
 		answers := map[string]string{}
 		for i, b := range p.Payload.Blanks {
 			line, err := r.readLine(fmt.Sprintf("Blank [%d]: ", i+1))
@@ -366,7 +370,7 @@ func (r *reviewer) ask(p promptProblem) (answer, error) {
 		}
 		return answer{map[string]any{"answers": answers}}, nil
 	case "open":
-		fmt.Fprintln(r.out, plainText(p.Prompt))
+		fmt.Fprintln(r.out, r.markdown(p.Prompt))
 		line, err := r.readLine("Your answer (one line): ")
 		if err != nil {
 			return answer{}, err
@@ -433,16 +437,16 @@ func (r *reviewer) showResult(p promptProblem, res resultDTO) {
 			if ok, found := g.Blanks[b.ID]; found {
 				mark = map[bool]string{true: " (right)", false: " (wrong)"}[ok]
 			}
-			fmt.Fprintf(r.out, "Blank [%d]: %s%s\n", i+1, strings.Join(b.Accepted, " / "), mark)
+			fmt.Fprintf(r.out, "Blank [%d]: %s%s\n", i+1, terminalSafe(strings.Join(b.Accepted, " / ")), mark)
 		}
 	case "open":
-		fmt.Fprintf(r.out, "Reference: %s\n", plainText(res.Answer.ReferenceAnswer))
+		fmt.Fprintf(r.out, "Reference: %s\n", r.markdown(res.Answer.ReferenceAnswer))
 		for _, k := range res.Answer.Rubric {
 			fmt.Fprintf(r.out, "  - %s\n", plainText(k))
 		}
 	}
 	if strings.TrimSpace(res.Explanation) != "" {
-		fmt.Fprintf(r.out, "Explanation: %s\n", plainText(res.Explanation))
+		fmt.Fprintf(r.out, "Explanation: %s\n", r.markdown(res.Explanation))
 	}
 }
 
@@ -566,7 +570,6 @@ func parseRating(input string, lowest, def int) (int, error) {
 var (
 	reFence   = regexp.MustCompile("(?m)^\\s*(```|~~~).*$")
 	reHeading = regexp.MustCompile(`(?m)^\s{0,3}#{1,6}\s+`)
-	reImage   = regexp.MustCompile(`!\[([^\]]*)\]\(([^)]*)\)`)
 	reLink    = regexp.MustCompile(`\[([^\]]+)\]\(([^)]*)\)`)
 	reBold    = regexp.MustCompile(`(\*\*|__)(.+?)(\*\*|__)`)
 	reItalic  = regexp.MustCompile(`(^|[\s(])[*_]([^*_\n]+)[*_]($|[\s).,;:!?])`)
@@ -577,11 +580,22 @@ var (
 
 // plainText renders the Markdown subset used in prompts and explanations as
 // readable terminal text: emphasis and code marks are dropped, links keep
-// their URL in parentheses, headings and quotes lose their markers.
-func plainText(md string) string {
-	s := strings.ReplaceAll(md, "\r\n", "\n")
+// their URL in parentheses, images read as alt text and URL, headings and
+// quotes lose their markers, and control characters are neutralised.
+func plainText(md string) string { return renderText(md, "") }
+
+// renderText is plainText for a field that can show uploaded images, whose
+// URLs are on the instance at base.
+func renderText(md, base string) string {
+	s := terminalSafe(strings.ReplaceAll(md, "\r\n", "\n"))
+	var h held
+	s = holdImages(s, base, &h)
+	return strings.TrimSpace(h.restore(stripMarkup(s)))
+}
+
+// stripMarkup drops the Markdown that reads badly in a terminal.
+func stripMarkup(s string) string {
 	s = reFence.ReplaceAllString(s, "")
-	s = reImage.ReplaceAllString(s, "$1")
 	s = reLink.ReplaceAllString(s, "$1 ($2)")
 	s = reHeading.ReplaceAllString(s, "")
 	s = reQuote.ReplaceAllString(s, "")
@@ -589,7 +603,7 @@ func plainText(md string) string {
 	s = reBold.ReplaceAllString(s, "$2")
 	s = reItalic.ReplaceAllString(s, "$1$2$3")
 	s = reCode.ReplaceAllString(s, "$1")
-	return strings.TrimSpace(s)
+	return s
 }
 
 // clozeDisplay replaces each {{blank_id}} marker with its position "[n]",

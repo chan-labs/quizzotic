@@ -32,9 +32,6 @@ info:
       Every scope used must appear in `x-quizzotic-scope-catalog`.
     - `x-quizzotic-cli-columns` (optional, list of strings): response item
       fields shown by `quizzotic ... --output table`.
-    - `x-quizzotic-cli` (optional, boolean): when false, no CLI command is
-      generated, for an operation whose body or response the generated
-      commands cannot carry.
     - `x-quizzotic-mcp` (optional, boolean): when true, the operation is
       exposed as an MCP tool named after its `operationId` with dots replaced
       by underscores.
@@ -44,6 +41,12 @@ info:
       (`problems_similar`). Only reference operations that are MCP-exposed,
       and only arguments a tool has: tools take path, query and body
       arguments plus `if_match` (the `If-Match` header); no other header.
+
+    ## Binary bodies
+
+    A request body or 2xx response with a non-JSON media type whose schema
+    sets `contentMediaType` is a binary file. The generated CLI command then
+    takes `--file` (request) or `--out` (response).
 
     ## Server-relative paths
 
@@ -188,6 +191,14 @@ paths:
         Creates a problem and its first version. `status` is `draft` (the
         default) or `live`. The payload is validated against the type; every
         failure is listed in `errors` of a 422 response.
+
+        Prompts, explanations and reference answers may show uploaded images
+        as `![alt text](image:<image id>)`. A 422 is returned for an `image:`
+        reference with blank alt text, or one that is not one of the caller's
+        ready images, and for a cloze `{{blank_id}}` marker inside any
+        image's alt text. Images with other destinations are accepted. Alt text
+        in a prompt is visible before answering, so describe what is drawn,
+        not what it means.
       security:
         - bearer: []
         - sessionCookie: []
@@ -197,7 +208,10 @@ paths:
         Check for duplicates first (call problems.similar before creating),
         default to status draft so a human can review, and always tag the
         problem. List tags first (tags.list) and prefer existing tags; an
-        alias resolves to its tag.
+        alias resolves to its tag. Show
+        images as `![alt text](image:<id>)` (upload them with images.create
+        first); alt text is required and describes what is drawn, not what it
+        means, so that in a prompt it does not give away the answer.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -245,6 +259,8 @@ paths:
         answer). Scores run from 0 to 1; problems sharing no token are never
         returned. Results are ordered by score, highest first. This is a
         read-only query.
+
+        Compares image alt text and ignores image IDs.
       security:
         - bearer: []
         - sessionCookie: []
@@ -293,6 +309,14 @@ paths:
         caller's tags (a merged tag resolves to the tag it was merged into).
         The created problems are returned in request order. The request body
         is limited to 1 MiB.
+
+        Prompts, explanations and reference answers may show uploaded images
+        as `![alt text](image:<image id>)`. A 422 is returned for an `image:`
+        reference with blank alt text, or one that is not one of the caller's
+        ready images, and for a cloze `{{blank_id}}` marker inside any
+        image's alt text. Images with other destinations are accepted. Alt text
+        in a prompt is visible before answering, so describe what is drawn,
+        not what it means.
       security:
         - bearer: []
         - sessionCookie: []
@@ -302,7 +326,10 @@ paths:
         Prefer this over many problems.create calls when adding a set of
         problems. Call problems.similar for each item first to avoid
         duplicates. Default each item to status draft, tag every item with
-        existing tags (call tags.list first; aliases resolve).
+        existing tags (call tags.list first; aliases resolve). Show
+        images as `![alt text](image:<id>)` (upload them with images.create
+        first); alt text is required and describes what is drawn, not what it
+        means, so that in a prompt it does not give away the answer.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -395,6 +422,14 @@ paths:
         answer or question) starts a new card epoch, so earlier attempts stay
         attached to the old epoch. The merged result is validated like a
         create. Requires `If-Match` (412 when stale, 428 when missing).
+
+        Prompts, explanations and reference answers may show uploaded images
+        as `![alt text](image:<image id>)`. A 422 is returned for an `image:`
+        reference with blank alt text, or one that is not one of the caller's
+        ready images, and for a cloze `{{blank_id}}` marker inside any
+        image's alt text. Images with other destinations are accepted. Alt text
+        in a prompt is visible before answering, so describe what is drawn,
+        not what it means.
       security:
         - bearer: []
         - sessionCookie: []
@@ -403,7 +438,10 @@ paths:
       x-quizzotic-mcp-hint: >-
         Read the problem first (problems.get) and pass the ETag it returns as
         if_match. Use major only
-        when the correct answer or the question itself changes.
+        when the correct answer or the question itself changes. Show
+        images as `![alt text](image:<id>)` (upload them with images.create
+        first); alt text is required and describes what is drawn, not what it
+        means, so that in a prompt it does not give away the answer.
       parameters:
         - name: id
           in: path
@@ -1401,7 +1439,16 @@ paths:
         - bearer: []
         - sessionCookie: []
       x-quizzotic-scopes: [problems:write]
-      x-quizzotic-cli: false
+      x-quizzotic-mcp: true
+      x-quizzotic-mcp-hint: >-
+        You write `data` out as base64 token by token, so send only small PNGs
+        with few colors (under about 50 KB). If you have a shell, upload with
+        `quizzotic images create --file <path>` instead (add --agent to act
+        with the agent login). Show the image in a problem's prompt,
+        explanation or reference answer as `![alt text](image:<id>)`, with the
+        returned id. Alt text is required and describes what is drawn, not
+        what it means: in a prompt it is visible before answering, so it must
+        not give away the answer.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -1518,7 +1565,6 @@ paths:
         - bearer: []
         - sessionCookie: []
       x-quizzotic-scopes: [problems:read]
-      x-quizzotic-cli: false
       parameters:
         - $ref: "#/components/parameters/ImageId"
         - name: still

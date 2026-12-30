@@ -3,6 +3,7 @@
 package openapi_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -172,5 +173,27 @@ paths:
 `
 	if _, err := openapi.Operations([]byte(spec)); err == nil {
 		t.Fatal("expected error for dangling $ref")
+	}
+}
+
+// TestSpecBinaryOperations pins which operations carry a file, which is what
+// gives them --file and --out.
+func TestSpecBinaryOperations(t *testing.T) {
+	t.Parallel()
+	ops, err := openapi.SpecOperations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, op := range ops {
+		if op.Upload != nil {
+			got = append(got, op.ID+" upload")
+		}
+		if len(op.Download) > 0 {
+			got = append(got, op.ID+" download")
+		}
+	}
+	if want := []string{"images.create upload", "images.content download"}; !slices.Equal(got, want) {
+		t.Errorf("binary operations = %v, want %v", got, want)
 	}
 }
