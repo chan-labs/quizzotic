@@ -726,6 +726,14 @@ Creates a problem and its first version. `status` is `draft` (the
 default) or `live`. The payload is validated against the type; every
 failure is listed in `errors` of a 422 response.
 
+Prompts, explanations and reference answers may show uploaded images
+as `![alt text](image:<image id>)`. A 422 is returned for an `image:`
+reference with blank alt text, or one that is not one of the caller's
+ready images, and for a cloze `{{blank_id}}` marker inside any
+image's alt text. Images with other destinations are accepted. Alt text
+in a prompt is visible before answering, so describe what is drawn,
+not what it means.
+
 flags:
   --agent
       authenticate with the stored agent login (see quizzotic login --agent) (default false)
@@ -757,6 +765,14 @@ like `problems.create`; each tag is an ID, slug or alias of one of the
 caller's tags (a merged tag resolves to the tag it was merged into).
 The created problems are returned in request order. The request body
 is limited to 1 MiB.
+
+Prompts, explanations and reference answers may show uploaded images
+as `![alt text](image:<image id>)`. A 422 is returned for an `image:`
+reference with blank alt text, or one that is not one of the caller's
+ready images, and for a cloze `{{blank_id}}` marker inside any
+image's alt text. Images with other destinations are accepted. Alt text
+in a prompt is visible before answering, so describe what is drawn,
+not what it means.
 
 flags:
   --agent
@@ -812,6 +828,14 @@ replaced; omitted fields keep their value. `change_kind` is required:
 answer or question) starts a new card epoch, so earlier attempts stay
 attached to the old epoch. The merged result is validated like a
 create. Requires `If-Match` (412 when stale, 428 when missing).
+
+Prompts, explanations and reference answers may show uploaded images
+as `![alt text](image:<image id>)`. A 422 is returned for an `image:`
+reference with blank alt text, or one that is not one of the caller's
+ready images, and for a cloze `{{blank_id}}` marker inside any
+image's alt text. Images with other destinations are accepted. Alt text
+in a prompt is visible before answering, so describe what is drawn,
+not what it means.
 
 arguments:
   <id>  
@@ -935,6 +959,8 @@ answers (choice texts, accepted cloze answers, or the open reference
 answer). Scores run from 0 to 1; problems sharing no token are never
 returned. Results are ordered by score, highest first. This is a
 read-only query.
+
+Compares image alt text and ignores image IDs.
 
 flags:
   --agent
