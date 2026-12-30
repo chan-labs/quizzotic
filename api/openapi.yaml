@@ -1511,7 +1511,9 @@ paths:
         304. With `still=true` an animated GIF is served as its first frame;
         the parameter is ignored for other images. 404 also when the file is
         missing from the bucket, 501 with no bucket configured, 503 when the
-        bucket is unreachable.
+        bucket is unreachable. Only a few stills are served at once: a request
+        that cannot start in time gets 503 with `Retry-After`, and a client
+        that does not read a still is disconnected.
       security:
         - bearer: []
         - sessionCookie: []

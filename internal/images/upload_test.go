@@ -11,7 +11,7 @@ import (
 )
 
 func TestUploadSlotsBoundUploads(t *testing.T) {
-	s := newSlots()
+	s := newSlots(UploadSlots, UploadSlotsPerUser)
 	ids := domain.NewIDGenerator(domain.SystemClock{})
 	short := func() (context.Context, context.CancelFunc) {
 		return context.WithTimeout(t.Context(), 20*time.Millisecond)

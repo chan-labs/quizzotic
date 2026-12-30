@@ -224,7 +224,9 @@ func FirstFrame(data []byte) ([]byte, error) {
 		return nil, err
 	}
 	first := g.frames[0]
-	out := g.appendHeader(make([]byte, 0, len(data)))
+	// Sized to the still, not to data: a caller may hold it for a while. The 6
+	// is the signature, the 8 a control block and the 1 the trailer.
+	out := g.appendHeader(make([]byte, 0, 6+len(g.screen)+len(g.icc)+8+len(first.image)+1))
 	// Delay and disposal mean nothing without a second frame.
 	if c := first.control; c != nil && c[0]&gifTransparent != 0 {
 		out = appendControl(out, gifTransparent, 0, 0, c[3])

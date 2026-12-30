@@ -48,3 +48,26 @@ func GIF(frames int) []byte {
 	}
 	return buf.Bytes()
 }
+
+// LargeFrameGIF returns a two-frame GIF whose first frame is side×side noise
+// (about 1.4 × side² bytes) and whose second is one pixel.
+func LargeFrameGIF(side int) []byte {
+	rng := rand.New(rand.NewPCG(uint64(side), 2)) //nolint:gosec // test data, not secrets
+	pal := make(color.Palette, 256)
+	for i := range pal {
+		pal[i] = color.Gray{Y: uint8(i)}
+	}
+	first := image.NewPaletted(image.Rect(0, 0, side, side), pal)
+	for i := range first.Pix {
+		first.Pix[i] = byte(rng.Uint32()) //nolint:gosec // G115: the low byte is what is wanted
+	}
+	g := &gif.GIF{
+		Image: []*image.Paletted{first, image.NewPaletted(image.Rect(0, 0, 1, 1), pal)},
+		Delay: []int{10, 10},
+	}
+	var buf bytes.Buffer
+	if err := gif.EncodeAll(&buf, g); err != nil {
+		panic(err)
+	}
+	return buf.Bytes()
+}

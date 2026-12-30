@@ -75,6 +75,9 @@ type Options struct {
 	// SessionSweepInterval, when positive, replaces the SessionSweepInterval
 	// constant (tests use a short one).
 	SessionSweepInterval time.Duration
+	// StillWriteTimeout, when positive, replaces the images package's time
+	// limit for writing a GIF's still (tests use a short one).
+	StillWriteTimeout time.Duration
 }
 
 // Run serves until ctx is cancelled, then shuts down gracefully. It returns
@@ -195,6 +198,7 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, opts Opti
 	if err != nil {
 		return err
 	}
+	imageOpts.StillWriteTimeout = opts.StillWriteTimeout
 	hopts = append(hopts, WithImages(imageOpts))
 
 	readTimeout := ReadTimeout

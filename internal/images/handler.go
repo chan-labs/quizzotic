@@ -31,7 +31,7 @@ func NewHandler(svc *Service, logger *slog.Logger) *Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Handler{svc: svc, logger: logger, slots: newSlots()}
+	return &Handler{svc: svc, logger: logger, slots: newSlots(UploadSlots, UploadSlotsPerUser)}
 }
 
 // Register mounts the image routes on the API router, and the middleware that
@@ -181,6 +181,11 @@ func (h *Handler) content(w http.ResponseWriter, r *http.Request) {
 		h.failContent(w, r, img, unavailable(err))
 		return
 	}
+	rc := http.NewResponseController(w)
+	if c.WriteTimeout > 0 {
+		// Not supported by every writer, where there is no connection to stall.
+		_ = rc.SetWriteDeadline(time.Now().Add(c.WriteTimeout))
+	}
 	contentHeaders(w, etag)
 	w.Header().Set("Content-Type", string(img.MediaType))
 	// A declared length makes a body cut short an error for the client: the
@@ -190,9 +195,17 @@ func (h *Handler) content(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodHead {
 		return
 	}
-	if _, err := io.Copy(w, body); err != nil && r.Context().Err() == nil {
-		h.logger.ErrorContext(r.Context(), "images: content cut short",
-			slog.String("image_id", img.ID.String()), slog.String("error", err.Error()))
+	if _, err := io.Copy(w, body); err != nil {
+		if r.Context().Err() == nil {
+			h.logger.ErrorContext(r.Context(), "images: content cut short",
+				slog.String("image_id", img.ID.String()), slog.String("error", err.Error()))
+		}
+		return
+	}
+	// The server does not reset a handler's deadline for the next request on
+	// the connection, so write what is buffered under it and then clear it.
+	if c.WriteTimeout > 0 && rc.Flush() == nil {
+		_ = rc.SetWriteDeadline(time.Time{})
 	}
 }
 
@@ -212,6 +225,9 @@ func (h *Handler) failContent(w http.ResponseWriter, r *http.Request, img Image,
 			slog.String("image_id", img.ID.String()), slog.String("error", err.Error()))
 		platform.WriteError(w, r, platform.NotFound("no such resource"))
 		return
+	}
+	if errors.Is(err, ErrBusy) {
+		w.Header().Set("Retry-After", "5")
 	}
 	h.fail(w, r, err)
 }

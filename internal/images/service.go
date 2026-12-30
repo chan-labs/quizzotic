@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/chan-labs/quizzotic/internal/bucket"
@@ -20,9 +21,24 @@ import (
 	"github.com/chan-labs/quizzotic/internal/platform"
 )
 
-// maxStills bounds how many stills are cut at once, each of which holds a
-// whole file in memory.
-const maxStills = 4
+// A still is cut from the whole file and held in memory until the response is
+// written, so at most StillSlots exist at once, StillSlotsPerUser of them for
+// one user. Cutting one holds up to 2 × the file's size.
+const (
+	StillSlots        = 4
+	StillSlotsPerUser = 2
+	// stillSlotWait is how long a request waits for a slot before a 503.
+	stillSlotWait = 5 * time.Second
+	// stillReadTimeout bounds reading the whole file from the bucket, so a
+	// slow bucket cannot keep the slots.
+	stillReadTimeout = time.Minute
+	// stillWriteTimeout bounds writing the response, so a client that stops
+	// reading cannot keep its slot.
+	stillWriteTimeout = 2 * time.Minute
+)
+
+// ErrBusy: every still slot the caller may use stayed taken.
+var ErrBusy = errors.New("images: too many stills at once")
 
 // Options configures the service. The zero value has no bucket: upload and
 // content answer 501.
@@ -32,6 +48,10 @@ type Options struct {
 	Bucket bucket.Bucket
 	// MaxBytes limits one uploaded file and QuotaBytes each user's images.
 	MaxBytes, QuotaBytes int64
+	// StillReadTimeout and StillWriteTimeout, when positive, replace the
+	// defaults for reading an animated GIF from the bucket to cut its still
+	// and for writing the still (tests use short ones).
+	StillReadTimeout, StillWriteTimeout time.Duration
 }
 
 // Service holds the rules for images.
@@ -41,13 +61,19 @@ type Service struct {
 	clock  domain.Clock
 	ids    *domain.IDGenerator
 	o      Options
-	stills chan struct{}
+	stills *slots
 }
 
 // NewService builds a Service. repo serves single reads and tx the
 // transactions.
 func NewService(repo Repo, tx Transactor, clock domain.Clock, ids *domain.IDGenerator, o Options) *Service {
-	return &Service{repo: repo, tx: tx, clock: clock, ids: ids, o: o, stills: make(chan struct{}, maxStills)}
+	if o.StillReadTimeout <= 0 {
+		o.StillReadTimeout = stillReadTimeout
+	}
+	if o.StillWriteTimeout <= 0 {
+		o.StillWriteTimeout = stillWriteTimeout
+	}
+	return &Service{repo: repo, tx: tx, clock: clock, ids: ids, o: o, stills: newSlots(StillSlots, StillSlotsPerUser)}
 }
 
 // Enabled reports whether a bucket is configured.
@@ -192,10 +218,13 @@ func (s *Service) List(ctx context.Context, ownerID domain.ID, p platform.Page) 
 	return out, next, nil
 }
 
-// Content is an image file being read. The caller closes Body.
+// Content is an image file being read. The caller closes Body, once it has
+// finished writing it: a still's memory is counted until then.
 type Content struct {
 	Body io.ReadCloser
 	Size int64
+	// WriteTimeout, when positive, is how long the caller has to write Body.
+	WriteTimeout time.Duration
 }
 
 // ErrFileMissing: the row exists and the bucket has no (or not the whole) file.
@@ -209,35 +238,85 @@ func (s *Service) Open(ctx context.Context, img Image, still bool) (_ Content, e
 	if !s.Enabled() {
 		return Content{}, NotConfigured()
 	}
+	if still && img.animated() {
+		return s.openStill(ctx, img)
+	}
+	body, err := s.get(ctx, img)
+	if err != nil {
+		return Content{}, err
+	}
+	return Content{Body: body, Size: img.Bytes}, nil
+}
+
+// get opens the stored file of img, checking the size the bucket states.
+func (s *Service) get(ctx context.Context, img Image) (io.ReadCloser, error) {
 	obj, err := s.o.Bucket.Get(ctx, img.Key())
 	switch {
 	case errors.Is(err, bucket.ErrNotFound):
-		return Content{}, ErrFileMissing
+		return nil, ErrFileMissing
 	case err != nil:
-		return Content{}, unavailable(err)
+		return nil, unavailable(err)
 	}
 	if obj.Size >= 0 && obj.Size != img.Bytes {
 		_ = obj.Body.Close()
-		return Content{}, fmt.Errorf("%w: %d bytes stored, want %d", ErrFileMissing, obj.Size, img.Bytes)
+		return nil, fmt.Errorf("%w: %d bytes stored, want %d", ErrFileMissing, obj.Size, img.Bytes)
 	}
-	if !still || !img.animated() {
-		return Content{Body: obj.Body, Size: img.Bytes}, nil
-	}
+	return obj.Body, nil
+}
 
-	defer func() { _ = obj.Body.Close() }()
-	select {
-	case s.stills <- struct{}{}:
-		defer func() { <-s.stills }()
-	case <-ctx.Done():
-		return Content{}, unavailable(ctx.Err())
-	}
-	data, err := io.ReadAll(io.LimitReader(obj.Body, img.Bytes))
+// openStill cuts the first frame under a slot, which the returned Body keeps
+// until it is closed.
+func (s *Service) openStill(ctx context.Context, img Image) (_ Content, err error) {
+	wait, cancelWait := context.WithTimeout(ctx, stillSlotWait)
+	release, err := s.stills.acquire(wait, img.OwnerID)
+	cancelWait()
 	if err != nil {
-		return Content{}, unavailable(err)
+		p := platform.NewProblem(platform.TypeUnavailable, http.StatusServiceUnavailable,
+			"too many stills at once; try again shortly")
+		return Content{}, fmt.Errorf("%w: %w", p, ErrBusy)
+	}
+	defer func() {
+		if err != nil {
+			release()
+		}
+	}()
+	first, err := s.cutStill(ctx, img)
+	if err != nil {
+		return Content{}, err
+	}
+	return Content{
+		Body:         &releasingBody{Reader: bytes.NewReader(first), release: sync.OnceFunc(release)},
+		Size:         int64(len(first)),
+		WriteTimeout: s.o.StillWriteTimeout,
+	}, nil
+}
+
+func (s *Service) cutStill(ctx context.Context, img Image) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, s.o.StillReadTimeout)
+	defer cancel()
+	body, err := s.get(ctx, img)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = body.Close() }()
+	data := make([]byte, img.Bytes)
+	if _, err := io.ReadFull(body, data); err != nil {
+		return nil, unavailable(err)
 	}
 	first, err := imagefile.FirstFrame(data)
 	if err != nil {
-		return Content{}, fmt.Errorf("%w: not the stored GIF: %v", ErrFileMissing, err) //nolint:errorlint // the class is ErrFileMissing
+		return nil, fmt.Errorf("%w: not the stored GIF: %v", ErrFileMissing, err) //nolint:errorlint // the class is ErrFileMissing
 	}
-	return Content{Body: io.NopCloser(bytes.NewReader(first)), Size: int64(len(first))}, nil
+	return first, nil
+}
+
+// releasingBody gives back a still's slot when closed.
+type releasingBody struct {
+	io.Reader
+	release func()
+}
+
+func (b *releasingBody) Close() error {
+	b.release()
+	return nil
 }
