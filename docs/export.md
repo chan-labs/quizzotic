@@ -18,7 +18,8 @@ a ZIP, so give it a `.zip` name. A script that reads the export as JSON has to
 take `export.json` out of the archive first:
 
 ```
-curl -fsS -H "Authorization: Bearer $TOKEN" -o export.zip https://quizzotic.example.com/api/v1/export
+(umask 077 && curl -fsS -H "Authorization: Bearer $TOKEN" -o export.zip.part \
+  https://quizzotic.example.com/api/v1/export && mv export.zip.part export.zip)
 unzip -p export.zip export.json | jq '.counts'
 
 quizzotic admin export | python3 -c 'import io,sys,zipfile; sys.stdout.buffer.write(zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())).read("export.json"))'
@@ -148,4 +149,5 @@ imported from one can point at images that do not exist. They show their alt
 text, and uploading the file again does not reconnect it, because an upload gets
 a new ID: edit the problem and put the new ID in place of the old one. If the
 old instance is still running, export from it again with a release that writes
-version 2.
+version 2, and import that into a fresh, empty instance: the one that imported
+the version 1 file already has a user, so it refuses another import.

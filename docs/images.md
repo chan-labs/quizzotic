@@ -86,7 +86,7 @@ If a reverse proxy sits in front of Quizzotic, let it accept request bodies at l
 | --- | --- |
 | Bucket unreachable or refusing the key | Uploading and loading an image return 503. Pages show alt text and reviews carry on. The server log says why, for example `status 403 (AccessDenied)`. `/readyz` ignores the bucket. [Exporting](export.md#exporting) also returns 503, and `admin export` fails without writing. Importing an archive with picture files fails and commits no rows. |
 | A file is missing from the bucket | That image returns 404 and is logged; the page shows its alt text. Uploading the same file again restores it. |
-| No bucket configured, or the setting removed | Uploading and loading return 501 and cleanup pauses. Nothing is lost: restore the setting and the images are back. An export still works but lists every picture as missing, and importing an archive with picture files needs a bucket or `--without-images`. |
+| No bucket configured, or the setting removed | Uploading and loading return 501 and cleanup pauses. Nothing is lost: restore the setting and the images are back. `GET /export` still answers 200 but lists every picture as missing. `admin export` lists them too and exits with status 1, and with `--out` that incomplete file replaces an earlier complete one, with a warning. Importing an archive with picture files needs a bucket or `--without-images`. |
 
 On start the server contacts the bucket only to upload the pictures of new or changed [seed packs](seed-format.md). If that fails the pack is skipped with a warning and tried again at the next start.
 

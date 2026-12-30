@@ -79,20 +79,30 @@ An [export](../docs/export.md) is a ZIP of one user's data, pictures included. T
 The Quizzotic image has no shell, so send the archive through standard output and input. Keep the `-T`, which stops Compose allocating a terminal that could alter the file. In `deploy/`, with the stack running:
 
 ```sh
-docker compose run --rm -T quizzotic admin export \
-  --config /etc/quizzotic/quizzotic.yaml > quizzotic-export.zip
+(umask 077 && docker compose run --rm -T quizzotic admin export \
+  --config /etc/quizzotic/quizzotic.yaml > quizzotic-export.zip.part \
+  && mv quizzotic-export.zip.part quizzotic-export.zip)
 ```
 
-Add `--user <user id>` if there are several users. Check the exit status: after a failure the file is not a complete export.
+A failed or incomplete export stays in `quizzotic-export.zip.part`, and an earlier `quizzotic-export.zip` is left as it was. The file holds all of the user's data, so the `umask` keeps it readable by you alone. Add `--user <user id>` if there are several users.
 
-To restore, start the new stack with the same Pocket ID (or a restored copy of `pocket-id-data` and its key) and, **before anyone signs in to Quizzotic**, run:
+To restore onto a new machine, keep the same Pocket ID: the export ties the user to its issuer and their ID there.
+
+- Keep the old `.env`. It holds Pocket ID's encryption key and the client secret. `POCKET_ID_HOST` and `URL_SCHEME` must stay the same, because they form the issuer, and a new issuer gives a new, empty user.
+- Restore the `pocket-id-data` volume before the first `docker compose up -d`.
+
+Start the stack and, **before anyone signs in to Quizzotic**, run:
 
 ```sh
 docker compose run --rm -T quizzotic admin import \
   --config /etc/quizzotic/quizzotic.yaml < quizzotic-export.zip
 ```
 
-Import refuses an instance that already has a user. Give the new instance its own bucket or `QUIZZOTIC_IMAGES_PREFIX` if the old one still uses its bucket ([why](../docs/images.md#one-bucket-or-prefix-per-instance)). Version 1 exports (plain JSON) carry no pictures, so problems imported from one can [point at missing images](../docs/export.md#format-versions).
+Import refuses an instance that already has a user.
+
+If the old instance is still running and both would use the same bucket, give the new one its own bucket or prefix first ([why](../docs/images.md#one-bucket-or-prefix-per-instance)). Compose does not pass `QUIZZOTIC_IMAGES_PREFIX` through from `.env`, so setting it there does nothing: add it under the `quizzotic` service's `environment` in `docker-compose.yaml`, before the import, for example `QUIZZOTIC_IMAGES_PREFIX: restored/`.
+
+Version 1 exports (plain JSON) carry no pictures, so problems imported from one can [point at missing images](../docs/export.md#format-versions).
 
 ## Time zone and first-run seeding
 

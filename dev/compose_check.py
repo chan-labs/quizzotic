@@ -229,17 +229,35 @@ def user_id(user):
     return json.loads(body)["user"]["id"]
 
 
-def prompts(user):
-    """Every problem the user owns, as {id: prompt}."""
-    out, query = {}, {"limit": 100}
+def listing(user, path, **query):
+    """Every item of a paged list."""
+    out, query = [], {"limit": 100, **query}
     while True:
-        _, body = expect(user.request(QUIZ, "GET", "/api/v1/problems?" + urllib.parse.urlencode(query)),
-                         200, what="list problems")
+        _, body = expect(user.request(QUIZ, "GET", path + "?" + urllib.parse.urlencode(query)), 200, what=path)
         page = json.loads(body)
-        out.update({p["id"]: p["prompt"] for p in page["items"]})
+        out += page["items"]
         if not page["next_cursor"]:
             return out
         query["cursor"] = page["next_cursor"]
+
+
+def library(user):
+    """Every problem the user owns, with its answers and status, and which
+    problems each tag is on."""
+    problems = {p["id"]: p for p in listing(user, "/api/v1/problems")}
+    tags = {t["slug"]: sorted(p["id"] for p in listing(user, "/api/v1/problems", tag=t["id"]))
+            for t in listing(user, "/api/v1/tags")}
+    assert any(tags.values()), "no tagged problem to compare"
+    return problems, tags
+
+
+def add_after_export(owner):
+    """A problem only the first instance has, so that the comparison fails if it
+    is still the one being served."""
+    token, _ = csrf_of(owner, "/problems/new")
+    expect(owner.request(QUIZ, "POST", "/problems", form={
+        "csrf_token": token, "type": "open", "status": "draft",
+        "prompt": "Added after the export.", "reference_answer": "Not restored."}), 303, what="save a later problem")
 
 
 def check_archive(data, images):
@@ -255,7 +273,7 @@ def check_archive(data, images):
 def export_and_restore(owner, images):
     """Exports from the running instance and imports into an empty one, which has
     its own database and bucket prefix, in place of it."""
-    uid, problems = user_id(owner), prompts(owner)
+    uid, (problems, tags) = user_id(owner), library(owner)
     headers, data = expect(owner.request(QUIZ, "GET", "/api/v1/export"), 200, what="export over HTTP")
     assert headers["Content-Type"] == "application/zip", headers["Content-Type"]
     check_archive(data, images)
@@ -267,6 +285,7 @@ def export_and_restore(owner, images):
     archive = compose(*admin, "export", *config, "--user", uid, stdout=subprocess.PIPE).stdout
     check_archive(archive, images)
     ok(f"exported over HTTP and with admin export: {len(images)} pictures, same bytes")
+    add_after_export(owner)
 
     restored = os.path.join(TMP, "restored.yaml")
     with open(restored, "w") as f:
@@ -282,9 +301,12 @@ def export_and_restore(owner, images):
     again.jar[IDP] = dict(owner.jar[IDP])
     web_sign_in(again)
     assert user_id(again) == uid, "another user after the restore"
-    assert prompts(again) == problems, "the problems differ after the restore"
+    restored_problems, restored_tags = library(again)
+    assert restored_problems == problems, "the problems differ after the restore"
+    assert restored_tags == tags, "the tags differ after the restore"
     assert pictures(again) == images, "the pictures differ after the restore"
-    ok(f"restored into an empty instance: same user, {len(problems)} problems, {len(images)} pictures")
+    ok(f"restored into an empty instance: same user, {len(problems)} problems, "
+       f"{len(tags)} tags, {len(images)} pictures")
 
 
 def csrf_of(user, path):
