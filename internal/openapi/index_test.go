@@ -193,7 +193,7 @@ func TestSpecBinaryOperations(t *testing.T) {
 			got = append(got, op.ID+" download")
 		}
 	}
-	if want := []string{"images.create upload", "images.content download"}; !slices.Equal(got, want) {
+	if want := []string{"export.get download", "images.create upload", "images.content download"}; !slices.Equal(got, want) {
 		t.Errorf("binary operations = %v, want %v", got, want)
 	}
 }

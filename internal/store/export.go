@@ -18,6 +18,10 @@ func ExportTx(s Store) export.Transactor { return exportTx{s} }
 
 type exportTx struct{ s Store }
 
+func (a exportTx) ReadSnapshot(ctx context.Context, fn func(export.Repo) error) error {
+	return a.s.WithSnapshotTx(ctx, func(tx Store) error { return fn(tx.Export()) })
+}
+
 func (a exportTx) InTx(ctx context.Context, fn func(export.Repo) error) error {
 	return run(ctx, a.s, func(tx Store) error { return fn(tx.Export()) })
 }
@@ -26,12 +30,12 @@ func (a exportTx) InTx(ctx context.Context, fn func(export.Repo) error) error {
 // rebuilds the user's projections with the same code `quizzotic admin
 // rebuild` runs: cards from the attempt log, tag mastery from the cards, then
 // the mastery history from the attempt log.
-func (m Mastery) ExportService(s Store, log *slog.Logger) *export.Service {
+func (m Mastery) ExportService(s Store, log *slog.Logger, opts ...export.Option) *export.Service {
 	if log == nil {
 		log = slog.Default()
 	}
-	return export.NewService(s.Export(), ExportTx(s), m.clock,
-		export.WithLogger(log), export.WithRebuilder(projections{s: s, m: m, log: log}))
+	opts = append([]export.Option{export.WithLogger(log), export.WithRebuilder(projections{s: s, m: m, log: log})}, opts...)
+	return export.NewService(ExportTx(s), opts...)
 }
 
 type projections struct {

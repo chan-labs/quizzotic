@@ -3,6 +3,7 @@
 package server_test
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"io"
@@ -23,7 +24,9 @@ func init() {
 	// checks neither document mentions the other user.
 	ownerScope.Self(ownerscope.Self{
 		Pattern: "GET /export",
+		Decode:  exportDocument,
 		UserID: func(body []byte) string {
+			body = exportDocument(body)
 			var d struct {
 				UserID string `json:"user_id"`
 			}
@@ -31,6 +34,21 @@ func init() {
 			return d.UserID
 		},
 	})
+}
+
+// exportDocument is export.json of an archive, or nil.
+func exportDocument(archive []byte) []byte {
+	zr, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		return nil
+	}
+	rc, err := zr.Open("export.json")
+	if err != nil {
+		return nil
+	}
+	defer rc.Close()
+	b, _ := io.ReadAll(rc)
+	return b
 }
 
 // TestExportThroughTheRealServer starts the server the way `quizzotic serve`
@@ -100,12 +118,13 @@ func TestExportThroughTheRealServer(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("export = %d (%s)", code, body)
 	}
-	if ct := hdr.Get("Content-Type"); ct != "application/json" {
+	if ct := hdr.Get("Content-Type"); ct != "application/zip" {
 		t.Errorf("content type = %q", ct)
 	}
-	if cd := hdr.Get("Content-Disposition"); !strings.Contains(cd, "quizzotic-export.json") {
+	if cd := hdr.Get("Content-Disposition"); !strings.Contains(cd, "quizzotic-export.zip") {
 		t.Errorf("content disposition = %q", cd)
 	}
+	body = exportDocument(body)
 	var doc struct {
 		Format string                       `json:"format"`
 		Tables map[string][]json.RawMessage `json:"tables"`

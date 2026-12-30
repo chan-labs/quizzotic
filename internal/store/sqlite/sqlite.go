@@ -106,6 +106,12 @@ func (s *Store) WithReadTx(ctx context.Context, fn func(tx store.Store) error) e
 	return s.runTx(ctx, true, fn)
 }
 
+// WithSnapshotTx implements store.Store: in WAL mode a read transaction sees
+// one state of the database from its first read on.
+func (s *Store) WithSnapshotTx(ctx context.Context, fn func(tx store.Store) error) error {
+	return s.runTx(ctx, true, fn)
+}
+
 func (s *Store) runTx(ctx context.Context, readOnly bool, fn func(tx store.Store) error) (err error) {
 	if s.q.InTx() {
 		return fn(s)

@@ -30,6 +30,10 @@ func (s *meteredStore) WithReadTx(ctx context.Context, fn func(tx store.Store) e
 	return s.count(ctx, s.Store.WithReadTx, fn)
 }
 
+func (s *meteredStore) WithSnapshotTx(ctx context.Context, fn func(tx store.Store) error) error {
+	return s.count(ctx, s.Store.WithSnapshotTx, fn)
+}
+
 func (s *meteredStore) count(ctx context.Context, with func(context.Context, func(store.Store) error) error, fn func(tx store.Store) error) error {
 	var fnErr error
 	err := with(ctx, func(tx store.Store) error {

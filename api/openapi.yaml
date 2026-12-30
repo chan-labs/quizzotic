@@ -1341,20 +1341,32 @@ paths:
       tags: [admin]
       summary: Export all of the caller's data
       description: |
-        Streams everything the caller owns as one versioned JSON document
-        (`format` is `quizzotic-export`, `version` 1): the user and their
-        scheduling overrides, identities, problems with every version, tags,
-        aliases and problem-tag mappings, tag operations (with their
-        snapshots and reverts), quizzes, review sessions, seed keys and the
-        complete attempt log. Cards and mastery are projections and are not
-        exported; `quizzotic admin import` rebuilds them. IDs are preserved
-        and the output is deterministic: the same data exports to the same
-        bytes on SQLite and on Postgres.
+        Streams everything the caller owns as a ZIP archive, format version 2,
+        with or without an image bucket:
 
-        Exporting is read-only and owner-scoped; the response is streamed in
-        key order, a page at a time, so memory does not grow with the size of
-        the data. Attempts newer than the moment the export began are left
-        out, so every attempt in the file refers to a problem in it.
+        - `export.json`: the rows, as described by the `Export` schema: the
+          user and their scheduling overrides, identities, problems with every
+          version, tags, aliases and problem-tag mappings, tag operations (with
+          their snapshots and reverts), quizzes, review sessions, seed keys,
+          the complete attempt log, and the ready images and their references.
+          It is read from one database snapshot. Cards and mastery are
+          projections and are not exported; `quizzotic admin import` rebuilds
+          them. IDs are preserved and the document is deterministic: the same
+          data exports to the same bytes on SQLite and on Postgres.
+        - `images/<image id>`: the image files.
+        - `missing.json`: `{"missing": [{"image_id": ..., "reason": ...}]}`,
+          the images whose file could not be included. `reason` is
+          `not_found`, `damaged`, `unreadable` or `no_bucket`. The list is
+          empty in a complete export. The status is 200 either way, so check it.
+
+        Version 1, before this, was the JSON document alone, served as
+        `application/json`.
+
+        If the download fails part way, the connection is aborted and what
+        arrived is not a readable ZIP. One export per user and four per server
+        run at once; more get 503 with `Retry-After`. An export is aborted
+        after one hour, or when the client takes no data for two minutes.
+        `HEAD` answers with the headers only.
 
         Needs the `admin` scope: a human only, since agent clients never hold
         it and get 403.
@@ -1364,19 +1376,22 @@ paths:
       x-quizzotic-scopes: [admin]
       responses:
         "200":
-          description: The export document.
+          description: The export archive.
           headers:
             Content-Disposition:
-              description: Suggests a file name, `quizzotic-export.json`.
+              description: Suggests a file name, `quizzotic-export.zip`.
               schema:
                 type: string
           content:
-            application/json:
+            application/zip:
               schema:
-                $ref: "#/components/schemas/Export"
+                type: string
+                contentMediaType: application/zip
         "401":
           $ref: "#/components/responses/Problem"
         "403":
+          $ref: "#/components/responses/Problem"
+        "503":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -3241,6 +3256,7 @@ components:
           type: string
           description: Rebuild only this user. Omit to rebuild every user.
     Export:
+      description: The `export.json` of an export archive (see `export.get`).
       type: object
       required: [format, version, user_id, tables, counts]
       properties:
@@ -3249,7 +3265,9 @@ components:
           const: quizzotic-export
         version:
           type: integer
-          description: Format version; an importer refuses versions it does not know.
+          description: |
+            Format version, 2. An importer refuses versions it does not know;
+            version 1 is this document alone, without the two image tables.
         user_id:
           type: string
           description: The exported user's ID.
@@ -3261,7 +3279,7 @@ components:
             embedded JSON). Table names: users, identities, problems,
             problem_versions, tags, tag_aliases, problem_tags,
             tag_operations, quizzes, quiz_items, seed_keys, review_sessions,
-            review_session_items, attempts.
+            review_session_items, attempts, images, image_refs.
           additionalProperties:
             type: array
             items:

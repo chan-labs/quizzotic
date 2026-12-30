@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"reflect"
 	"slices"
@@ -45,7 +46,7 @@ func runImageRefs(t *testing.T, newStore NewStore) {
 	image := func(t *testing.T, f fx, owner domain.ID, state images.State) domain.ID {
 		t.Helper()
 		n++
-		hash := strings.Repeat("0", 60) + string([]byte{'a' + byte(n/26), 'a' + byte(n%26), 'x', 'x'})
+		hash := strings.Repeat("0", 60) + fmt.Sprintf("%04x", n)
 		i := images.Image{ID: ids.New(), OwnerID: owner, SHA256: hash, MediaType: "image/png", Bytes: 1,
 			Width: 1, Height: 1, Frames: 1, State: state, UnreferencedSince: t0,
 			CreatedBy: domain.Actor{Kind: domain.ActorHuman, UserID: owner}, CreatedAt: t0}
@@ -196,8 +197,8 @@ func runImageRefs(t *testing.T, newStore NewStore) {
 		}
 	})
 
-	// Images and references are not exported yet; a problem that names one
-	// still exports and imports, its text as written.
+	// Without a bucket the rows and references still travel; the files are
+	// listed as missing.
 	t.Run("a problem with a reference survives export and import", func(t *testing.T) {
 		f := setup(t)
 		p := mustCreate(t, f, f.ada, image(t, f, f.ada, images.StateReady))
@@ -209,7 +210,7 @@ func runImageRefs(t *testing.T, newStore NewStore) {
 		if err != nil || v.Prompt != p.Prompt {
 			t.Errorf("imported prompt = %q, %v", v.Prompt, err)
 		}
-		if got, err := to.Images().Refs(ctx, f.ada, p.ID); err != nil || len(got) != 0 {
+		if got, err := to.Images().Refs(ctx, f.ada, p.ID); err != nil || len(got) != 1 {
 			t.Errorf("imported refs = %v, %v", got, err)
 		}
 	})
