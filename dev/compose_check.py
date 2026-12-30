@@ -3,8 +3,8 @@
 """Starts deploy/docker-compose.yaml with throwaway values and checks images end
 to end. CI runs it (the "compose example" job). It needs Docker, ports 80 and
 443, and QUIZZOTIC_IMAGE / QUIZZOTIC_TAG naming the image to run. It runs as its
-own compose project with its values in a temporary directory, so it leaves
-deploy/.env and a running example's volumes alone, and removes its stack and
+own compose project with its values in the environment, so it ignores
+deploy/.env, leaves a running example's volumes alone, and removes its stack and
 volumes when it ends.
 
 Sign-in goes through the real Pocket ID over HTTPS. Its setup and one-time login
@@ -34,18 +34,19 @@ DEPLOY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "deploy"
 QUIZ, IDP = "quizzotic.internal", "auth.internal"
 PACK_IMAGES = 17
 TMP = tempfile.mkdtemp(prefix="quizzotic-compose-")
-ENV_FILE = os.path.join(TMP, "env")
+VALUES = {}  # what deploy/.env would set, given to compose in its environment
 CA = os.path.join(TMP, "ca.crt")
 FILES = ["docker-compose.yaml"]  # grows with the files the run adds
 TLS = ssl.create_default_context()
+TLS.minimum_version = ssl.TLSVersion.TLSv1_2
 
 
 def compose(*args, files=(), check=True):
-    cmd = ["docker", "compose", "-p", "quizzotic-check", "--env-file", ENV_FILE]
+    cmd = ["docker", "compose", "-p", "quizzotic-check", "--env-file", os.devnull]
     for f in (*FILES, *files):
         cmd += ["-f", f]
     print("$ docker compose", " ".join(args), flush=True)
-    subprocess.run(cmd + list(args), cwd=DEPLOY, check=check, timeout=300)
+    subprocess.run(cmd + list(args), cwd=DEPLOY, env={**os.environ, **VALUES}, check=check, timeout=300)
 
 
 class HTTPS(http.client.HTTPSConnection):
@@ -258,28 +259,13 @@ def add_over_mcp(token):
 
 
 def run():
-    with open(os.path.join(DEPLOY, ".env.example")) as f:
-        env = f.read()
-    values = {
+    VALUES.update({
         "QUIZZOTIC_HOST": QUIZ, "POCKET_ID_HOST": IDP, "URL_SCHEME": "https",
         "POCKET_ID_ENCRYPTION_KEY": base64.b64encode(secrets.token_bytes(32)).decode(),
         "GARAGE_ACCESS_KEY_ID": "GK" + secrets.token_hex(16),
         "GARAGE_SECRET_ACCESS_KEY": secrets.token_hex(32),
         "GARAGE_RPC_SECRET": secrets.token_hex(32),
-    }
-    values.update({k: os.environ[k] for k in ("QUIZZOTIC_IMAGE", "QUIZZOTIC_TAG")})
-
-    def write_env():
-        out = env
-        for k, v in values.items():
-            line = f"{k}={v}"
-            out, n = re.subn(rf"(?m)^{k}=.*$", lambda _: line, out)
-            if not n:
-                out += line + "\n"
-        with open(ENV_FILE, "w") as f:
-            f.write(out)
-
-    write_env()
+    })
     compose("up", "-d", "--wait", "--wait-timeout", "180")
     ok("first start: all services healthy")
 
@@ -294,8 +280,7 @@ def run():
 
     owner = Browser()
     wait_idp()
-    values["QUIZZOTIC_WEB_CLIENT_SECRET"] = set_up_pocket_id(owner)
-    write_env()
+    VALUES["QUIZZOTIC_WEB_CLIENT_SECRET"] = set_up_pocket_id(owner)
     compose("up", "-d", "--wait", "--wait-timeout", "180")
     web_sign_in(owner)
     ok("owner signed in through Pocket ID")
