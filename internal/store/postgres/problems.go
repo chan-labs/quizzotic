@@ -261,6 +261,44 @@ func prefixed(prefix, cols string) string {
 	return strings.Join(parts, ", ")
 }
 
+func (r problemRepo) CountVersions(ctx context.Context, ownerID domain.ID) (versions, deleted int, err error) {
+	err = r.q.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(p.deleted_at)
+		FROM problems p JOIN problem_versions v ON v.problem_id = p.id
+		WHERE p.owner_id = ?`, ownerID.String()).Scan(&versions, &deleted)
+	return versions, deleted, err
+}
+
+func (r problemRepo) ListImageTexts(ctx context.Context, ownerID, afterID domain.ID, afterVersion, limit int) ([]problems.VersionText, error) {
+	rows, err := r.q.QueryContext(ctx, `SELECT v.problem_id, v.version, v.type, v.prompt, v.explanation, v.payload
+		FROM problems p JOIN problem_versions v ON v.problem_id = p.id
+		WHERE p.owner_id = ? AND p.deleted_at IS NULL
+		AND p.id >= ? AND (p.id > ? OR v.version > ?)
+		AND (v.type = ? OR strpos(v.prompt, '![') > 0 OR strpos(v.explanation, '![') > 0)
+		ORDER BY p.id, v.version LIMIT ?`,
+		ownerID.String(), afterID.String(), afterID.String(), afterVersion, problems.TypeOpen, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []problems.VersionText
+	for rows.Next() {
+		var (
+			t       problems.VersionText
+			id      string
+			payload []byte
+		)
+		if err := rows.Scan(&id, &t.Version, &t.Type, &t.Prompt, &t.Explanation, &payload); err != nil {
+			return nil, err
+		}
+		if t.ProblemID, err = domain.ParseID(id); err != nil {
+			return nil, err
+		}
+		t.Payload = payload
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
 func (r problemRepo) ListVersions(ctx context.Context, ownerID, id domain.ID) ([]problems.Version, error) {
 	rows, err := r.q.QueryContext(ctx, `SELECT `+prefixed("v.", versionCols)+`
 		FROM problem_versions v JOIN problems p ON p.id = v.problem_id

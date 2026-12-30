@@ -42,7 +42,8 @@ type Image struct {
 	// UnreferencedSince starts the grace period before collection: the latest
 	// upload of the file, or the release of its last reference. It only
 	// matters while nothing references the image. For a pending image it is
-	// the latest upload attempt.
+	// the latest upload attempt, and for one being deleted the latest
+	// attempt to delete it.
 	UnreferencedSince time.Time
 	CreatedBy         domain.Actor
 	CreatedAt         time.Time

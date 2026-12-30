@@ -97,15 +97,28 @@ func (s imageScan) check(typ, prompt, explanation string, payload json.RawMessag
 			}
 		}
 	}
-	scan("prompt", prompt)
-	scan("explanation", explanation)
-	if typ == TypeOpen {
-		var p OpenPayload
-		if json.Unmarshal(payload, &p) == nil {
-			scan("payload.reference_answer", p.ReferenceAnswer)
-		}
+	// An unreadable payload is refused elsewhere.
+	texts, _ := imageFields(typ, prompt, explanation, payload)
+	for _, t := range texts {
+		scan(t.field, t.text)
 	}
 	return out
+}
+
+type imageField struct{ field, text string }
+
+// imageFields are the Markdown texts of a version that can show images. With
+// an error, the reference answer is missing from them.
+func imageFields(typ, prompt, explanation string, payload json.RawMessage) ([]imageField, error) {
+	out := []imageField{{"prompt", prompt}, {"explanation", explanation}}
+	if typ == TypeOpen {
+		var p OpenPayload
+		if err := json.Unmarshal(payload, &p); err != nil {
+			return out, fmt.Errorf("problems: open payload: %w", err)
+		}
+		out = append(out, imageField{"payload.reference_answer", p.ReferenceAnswer})
+	}
+	return out, nil
 }
 
 // ids are the distinct image IDs referenced, in ascending order.

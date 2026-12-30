@@ -260,6 +260,50 @@ func prefixed(prefix, cols string) string {
 	return strings.Join(parts, ", ")
 }
 
+// CROSS JOIN makes SQLite read problems first, in the order of the
+// problems_owner index, so that a page seeks to where the last one ended
+// instead of sorting every version that is left. p.rowid tells it that each
+// problem comes once, so the versions need no sort either. instr, unlike LIKE,
+// reads past a NUL.
+const imageTextsQuery = `SELECT v.problem_id, v.version, v.type, v.prompt, v.explanation, v.payload
+		FROM problems p CROSS JOIN problem_versions v ON v.problem_id = p.id
+		WHERE p.owner_id = ? AND p.deleted_at IS NULL
+		AND p.id >= ? AND (p.id > ? OR v.version > ?)
+		AND (v.type = ? OR instr(v.prompt, '![') > 0 OR instr(v.explanation, '![') > 0)
+		ORDER BY p.id, p.rowid, v.version LIMIT ?`
+
+func (r problemRepo) CountVersions(ctx context.Context, ownerID domain.ID) (versions, deleted int, err error) {
+	err = r.q.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(p.deleted_at)
+		FROM problems p JOIN problem_versions v ON v.problem_id = p.id
+		WHERE p.owner_id = ?`, ownerID.String()).Scan(&versions, &deleted)
+	return versions, deleted, err
+}
+
+func (r problemRepo) ListImageTexts(ctx context.Context, ownerID, afterID domain.ID, afterVersion, limit int) ([]problems.VersionText, error) {
+	rows, err := r.q.QueryContext(ctx, imageTextsQuery, imageTextsArgs(ownerID, afterID, afterVersion, limit)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []problems.VersionText
+	for rows.Next() {
+		var (
+			t       problems.VersionText
+			id      string
+			payload []byte
+		)
+		if err := rows.Scan(&id, &t.Version, &t.Type, &t.Prompt, &t.Explanation, &payload); err != nil {
+			return nil, err
+		}
+		if t.ProblemID, err = domain.ParseID(id); err != nil {
+			return nil, err
+		}
+		t.Payload = payload
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
 func (r problemRepo) ListVersions(ctx context.Context, ownerID, id domain.ID) ([]problems.Version, error) {
 	rows, err := r.q.QueryContext(ctx, `SELECT `+prefixed("v.", versionCols)+`
 		FROM problem_versions v JOIN problems p ON p.id = v.problem_id
@@ -439,4 +483,9 @@ func (r problemRepo) SoftDelete(ctx context.Context, ownerID, id domain.ID, at t
 	return r.exec(ctx, `UPDATE problems SET deleted_at = ?, updated_at = ?
 		WHERE id = ? AND owner_id = ? AND deleted_at IS NULL`,
 		Millis(at), Millis(at), id.String(), ownerID.String())
+}
+
+func imageTextsArgs(ownerID, afterID domain.ID, afterVersion, limit int) []any {
+	after := afterID.String()
+	return []any{ownerID.String(), after, after, afterVersion, problems.TypeOpen, limit}
 }
