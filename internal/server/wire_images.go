@@ -11,6 +11,7 @@ import (
 	"github.com/chan-labs/quizzotic/internal/images"
 	"github.com/chan-labs/quizzotic/internal/platform"
 	"github.com/chan-labs/quizzotic/internal/store"
+	"github.com/chan-labs/quizzotic/internal/web"
 )
 
 func init() {
@@ -26,6 +27,11 @@ func init() {
 		// runs before the idempotency middleware, which Handler adds after
 		// every feature's routes.
 		Routes: func(w *wiring, rt *platform.Router) { images.NewHandler(w.images, w.logger).Register(rt) },
+		Site: func(w *wiring, site *web.Web) {
+			if w.images != nil {
+				site.UseImages(w.images)
+			}
+		},
 	})
 }
 
@@ -38,17 +44,9 @@ func WithImages(o images.Options) HandlerOption {
 // imageOptions turns the images config block into the service's options. The
 // bucket is not contacted.
 func imageOptions(c config.Images) (images.Options, error) {
-	o := images.Options{MaxBytes: c.MaxBytes, QuotaBytes: c.QuotaBytes}
-	if c.Bucket == "" {
-		return o, nil
-	}
-	b, err := bucket.New(bucket.Options{
-		Endpoint: c.Endpoint, Region: c.Region, Bucket: c.Bucket, Prefix: c.Prefix, PathStyle: c.PathStyle,
-		AccessKeyID: string(c.AccessKeyID), SecretAccessKey: string(c.SecretAccessKey),
-	})
+	b, err := bucket.FromConfig(c)
 	if err != nil {
 		return images.Options{}, fmt.Errorf("images: %w", err)
 	}
-	o.Bucket = b
-	return o, nil
+	return images.Options{MaxBytes: c.MaxBytes, QuotaBytes: c.QuotaBytes, Bucket: b}, nil
 }

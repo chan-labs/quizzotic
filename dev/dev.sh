@@ -167,7 +167,7 @@ bootstrap() {
 	curl -fsS -L -c "$jar" -b "$jar" -o /dev/null "http://localhost:${PORT}/auth/login" ||
 		echo "dev: bootstrap sign-in failed; sign in with a browser, then restart" >&2
 	rm -f "$jar"
-	for s in builtin:fsrs-basics dev/seed.yaml; do
+	for s in builtin:fsrs-basics builtin:art-architecture dev/seed.yaml; do
 		"$STATE/bin/quizzotic" admin seed "$s" --config "$CONFIG" >/dev/null ||
 			echo "dev: seeding $s failed" >&2
 	done

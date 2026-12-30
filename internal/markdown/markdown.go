@@ -7,11 +7,11 @@
 package markdown
 
 import (
-	"io"
 	"strings"
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/renderer"
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 )
@@ -19,10 +19,9 @@ import (
 // engine handles untrusted Markdown. Raw HTML is disabled (goldmark's default:
 // html.WithUnsafe is deliberately not set), so inline and block HTML is
 // replaced by a comment, and javascript:/data: link targets are dropped.
-var engine = goldmark.New()
-
-// Convert renders source as HTML into w.
-func Convert(source []byte, w io.Writer) error { return engine.Convert(source, w) }
+var engine = goldmark.New(goldmark.WithRendererOptions(
+	// Below the default HTML renderer's 1000, so it renders images instead.
+	renderer.WithNodeRenderers(util.Prioritized(imageRenderer{}, 100))))
 
 // ImageScheme starts the destination of an uploaded image: image:<image id>.
 // It is matched without regard to case, as URL schemes are.
@@ -49,6 +48,10 @@ type Destination struct {
 	// Raw is the URL as the source spells it, so a caller can replace it in
 	// the source (all of them in one pass, as with a strings.Replacer).
 	Raw string
+	// Offset is where Raw starts in the source, so that a caller can replace
+	// exactly that spelling and nothing that merely reads like it, or -1 when
+	// the parser copied the bytes and their place is not known.
+	Offset int
 	// BlankAlt says that an image with this destination shows no alt text.
 	BlankAlt bool
 }
@@ -136,13 +139,24 @@ func Parse(source string) Document {
 				i = len(doc.Destinations)
 				seen[key] = i
 				doc.Destinations = append(doc.Destinations,
-					Destination{URL: resolve(t.Destination), Raw: string(t.Destination)})
+					Destination{URL: resolve(t.Destination), Raw: string(t.Destination), Offset: offsetIn(src, t.Destination)})
 			}
 			doc.Destinations[i].BlankAlt = doc.Destinations[i].BlankAlt || !shown
 		}
 		return ast.WalkContinue, nil
 	})
 	return doc
+}
+
+// offsetIn returns where part starts in src, when part is a slice of src, else
+// -1. A slice of src reaches to the end of src's array, so its capacity says
+// where it starts.
+func offsetIn(src, part []byte) int {
+	i := cap(src) - cap(part)
+	if len(part) == 0 || i < 0 || i+len(part) > len(src) || &src[i] != &part[0] {
+		return -1
+	}
+	return i
 }
 
 func resolve(b []byte) string {

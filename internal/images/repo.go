@@ -33,6 +33,10 @@ type Repo interface {
 	// ordered by ID.
 	ListReady(ctx context.Context, ownerID, after domain.ID, limit int) ([]Image, error)
 
+	// Lookup returns the owner's ready images among ids, in no particular
+	// order. It locks nothing.
+	Lookup(ctx context.Context, ownerID domain.ID, ids []domain.ID) ([]Image, error)
+
 	// Usage is the total size of all the owner's image rows, whatever their
 	// state: every image not yet deleted counts against the quota.
 	Usage(ctx context.Context, ownerID domain.ID) (int64, error)

@@ -4,6 +4,7 @@ package admin
 
 import (
 	"database/sql"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/chan-labs/quizzotic/internal/auth"
 	"github.com/chan-labs/quizzotic/internal/domain"
 	"github.com/chan-labs/quizzotic/internal/store/driver"
+	"github.com/chan-labs/quizzotic/internal/testsupport/fakebucket"
 )
 
 const adminPack = `
@@ -133,5 +135,31 @@ func TestSeedNoUsers(t *testing.T) {
 	url, _, _ := seededDB(t, 0)
 	if code, _, errs := run(t, "seed", "builtin:fsrs-basics", "--storage-url", url); code == 0 || !strings.Contains(errs, "no users yet") {
 		t.Fatalf("code=%d stderr=%q", code, errs)
+	}
+}
+
+// A pack with pictures fails without a bucket, writing nothing, and loads with
+// the images block of the config.
+func TestSeedImagePack(t *testing.T) {
+	url, file, _ := seededDB(t, 1)
+	code, _, errs := run(t, "seed", "builtin:art-architecture", "--storage-url", url)
+	if code != 1 || !strings.Contains(errs, "images cannot be uploaded") {
+		t.Fatalf("without a bucket: exit %d: %s", code, errs)
+	}
+	if n := count(t, file, `SELECT count(*) FROM problems`) + count(t, file, `SELECT count(*) FROM tags`); n != 0 {
+		t.Fatalf("%d rows written", n)
+	}
+
+	o := fakebucket.Start(t).Options()
+	cfg := filepath.Join(t.TempDir(), "q.yaml")
+	writeFile(t, cfg, fmt.Sprintf("auth: {issuers: [{name: test, issuer: \"https://auth.example.com\", audience: a, scopes: [openid], clients: [{id: a, kind: human}]}]}\n"+
+		"storage: {url: %q}\nimages: {bucket: %s, endpoint: %q, region: %s, access_key_id: %s, secret_access_key: %s}\n",
+		url, o.Bucket, o.Endpoint, o.Region, o.AccessKeyID, o.SecretAccessKey))
+	code, out, errs := run(t, "seed", "builtin:art-architecture", "--config", cfg)
+	if code != 0 || !strings.Contains(out, "created 16") {
+		t.Fatalf("with a bucket: exit %d: %s%s", code, out, errs)
+	}
+	if n := count(t, file, `SELECT count(*) FROM images WHERE state = 'ready' AND created_by_kind = 'system'`); n != 17 {
+		t.Errorf("%d images", n)
 	}
 }

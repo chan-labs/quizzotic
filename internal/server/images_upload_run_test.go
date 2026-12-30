@@ -92,6 +92,8 @@ type imgSetup struct {
 	opts  server.Options
 	// noBucket starts the server without images.bucket.
 	noBucket bool
+	// cfg changes the rest of the config.
+	cfg func(*config.Config)
 }
 
 func newImgEnv(t *testing.T, s imgSetup) *imgEnv {
@@ -124,6 +126,9 @@ func newImgEnv(t *testing.T, s imgSetup) *imgEnv {
 	}
 	if s.tweak != nil {
 		s.tweak(&cfg.Images)
+	}
+	if s.cfg != nil {
+		s.cfg(&cfg)
 	}
 	logs := &syncBuffer{}
 	srv := serverrun.StartLogging(t, &cfg, s.opts, slog.New(slog.NewTextHandler(logs, nil)))

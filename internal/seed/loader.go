@@ -79,25 +79,129 @@ type Report struct {
 }
 
 // Loader applies seed files.
-type Loader struct{ tx Transactor }
+type Loader struct {
+	tx     Transactor
+	images Uploader
+}
 
 // NewLoader builds a Loader.
 func NewLoader(tx Transactor) *Loader { return &Loader{tx: tx} }
+
+// WithImages sets where the files of a seed file's images are uploaded.
+// Without it, a file that needs an upload fails with ErrImages.
+func (l *Loader) WithImages(u Uploader) *Loader {
+	l.images = u
+	return l
+}
+
+// errStale: an item came to need its images after they were looked for.
+var errStale = errors.New("seed: the data changed while seeding; run it again")
 
 // Apply upserts the file's tags, problems and quizzes for ownerID, in that
 // order, in one transaction. An item whose key is already mapped is touched
 // only if its content in the file changed since it was last applied; edits
 // made through the API in between are otherwise left alone. Rows are recorded
 // with a system actor acting for the owner.
+//
+// Image files of new or changed problems are uploaded first, outside the
+// transaction: an upload that ends up unused is left to image collection. An
+// upload also restarts the grace period of a file the owner already has, so
+// what a run uploads is not collected before the run saves it.
 func (l *Loader) Apply(ctx context.Context, ownerID domain.ID, f *File) (Report, error) {
 	var rep Report
 	if err := f.Validate(); err != nil {
 		return rep, err
 	}
+	actor := domain.Actor{Kind: domain.ActorSystem, UserID: ownerID, ClientID: ClientID}
+	for attempt := 1; ; attempt++ {
+		uploaded, err := l.uploadImages(ctx, actor, f)
+		if err != nil {
+			return rep, err
+		}
+		rep, err = l.apply(ctx, actor, f, uploaded)
+		if !errors.Is(err, errStale) || attempt == 3 {
+			return rep, err
+		}
+	}
+}
+
+// uploadImages uploads the files of the problems that are new or changed and
+// returns those problems with image IDs, by index.
+func (l *Loader) uploadImages(ctx context.Context, actor domain.Actor, f *File) (map[int]Problem, error) {
+	type pending struct {
+		index int
+		names []string
+	}
+	var need []pending
+	digests := map[int]string{}
+	for i, p := range f.Problems {
+		dig, names, err := f.problemDigest(p)
+		if err != nil {
+			return nil, fmt.Errorf("seed: problems[%d] %q: %w", i, p.Key, err)
+		}
+		if len(names) > 0 {
+			need = append(need, pending{i, names})
+			digests[i] = dig
+		}
+	}
+	if len(need) == 0 {
+		return nil, nil //nolint:nilnil // nothing to upload
+	}
+
+	var changed []pending
+	err := l.tx.InTx(ctx, func(sv Services) error {
+		changed = nil
+		a := applier{Services: sv, owner: actor.UserID, actor: actor}
+		for _, n := range need {
+			e, found, err := a.lookup(ctx, KindProblem, f.Problems[n.index].Key)
+			if err != nil {
+				return err
+			}
+			if found {
+				if e.Digest == digests[n.index] {
+					continue
+				}
+				// A deleted problem is skipped, so nothing is uploaded for it.
+				if _, err := a.Problems.Get(ctx, a.owner, e.EntityID); missing(err) {
+					continue
+				} else if err != nil {
+					return err
+				}
+			}
+			changed = append(changed, n)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	ids := map[string]domain.ID{}
+	out := make(map[int]Problem, len(changed))
+	for _, n := range changed {
+		p := f.Problems[n.index]
+		for _, name := range n.names {
+			if _, ok := ids[name]; ok {
+				continue
+			}
+			id, err := f.upload(ctx, l.images, actor, name)
+			if err != nil {
+				return nil, fmt.Errorf("seed: problems[%d] %q: %w", n.index, p.Key, err)
+			}
+			ids[name] = id
+		}
+		if out[n.index], err = withImageIDs(p, ids); err != nil {
+			return nil, fmt.Errorf("seed: problems[%d] %q: %w", n.index, p.Key, err)
+		}
+	}
+	return out, nil
+}
+
+func (l *Loader) apply(ctx context.Context, actor domain.Actor, f *File, uploaded map[int]Problem) (Report, error) {
+	var rep Report
 	err := l.tx.InTx(ctx, func(sv Services) error {
 		rep = Report{}
-		a := applier{Services: sv, owner: ownerID,
-			actor: domain.Actor{Kind: domain.ActorSystem, UserID: ownerID, ClientID: ClientID}}
+		a := applier{Services: sv, owner: actor.UserID, actor: actor}
 		for i, t := range f.Tags {
 			c, err := a.tag(ctx, t)
 			if err != nil {
@@ -106,7 +210,15 @@ func (l *Loader) Apply(ctx context.Context, ownerID domain.ID, f *File) (Report,
 			rep.Tags.add(c)
 		}
 		for i, p := range f.Problems {
-			c, err := a.problem(ctx, p)
+			dig, names, err := f.problemDigest(p)
+			if err != nil {
+				return fmt.Errorf("seed: problems[%d] %q: %w", i, p.Key, err)
+			}
+			content, ready := p, len(names) == 0
+			if u, ok := uploaded[i]; ok {
+				content, ready = u, true
+			}
+			c, err := a.problem(ctx, content, dig, ready)
 			if err != nil {
 				return fmt.Errorf("seed: problems[%d] %q: %w", i, p.Key, err)
 			}
@@ -276,11 +388,9 @@ func (a applier) addTags(ctx context.Context, id domain.ID, refs []string) (bool
 	return true, nil
 }
 
-func (a applier) problem(ctx context.Context, p Problem) (outcome, error) {
-	dig, err := digest(p)
-	if err != nil {
-		return 0, err
-	}
+// problem applies p, whose digest in the file is dig. ready is false when p
+// still names image files.
+func (a applier) problem(ctx context.Context, p Problem, dig string, ready bool) (outcome, error) {
 	payload, err := json.Marshal(p.Payload)
 	if err != nil {
 		return 0, err
@@ -297,6 +407,9 @@ func (a applier) problem(ctx context.Context, p Problem) (outcome, error) {
 		return 0, err
 	}
 	if !found {
+		if !ready {
+			return 0, errStale
+		}
 		v, err := a.Problems.Create(ctx, a.actor, problems.CreateInput{Type: p.Type, Prompt: p.Prompt,
 			Payload: payload, Explanation: p.Explanation, Source: p.Source, Status: want})
 		if err != nil {
@@ -316,6 +429,10 @@ func (a applier) problem(ctx context.Context, p Problem) (outcome, error) {
 	}
 	if err != nil {
 		return 0, err
+	}
+
+	if !ready {
+		return 0, errStale
 	}
 
 	out := unchanged
