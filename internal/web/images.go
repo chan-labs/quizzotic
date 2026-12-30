@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/chan-labs/quizzotic/internal/domain"
+	"github.com/chan-labs/quizzotic/internal/imagefile"
 	"github.com/chan-labs/quizzotic/internal/images"
 	"github.com/chan-labs/quizzotic/internal/markdown"
 	"github.com/chan-labs/quizzotic/internal/platform"
@@ -77,8 +78,11 @@ func uploaded(found map[domain.ID]images.Image) markdown.Uploaded {
 		}
 		out := markdown.Image{Source: imageURL(id.String())}
 		if img, ok := found[id]; ok {
-			if width, height, ok := img.DisplaySize(); ok {
-				out.Width, out.Height = width, height
+			// PNG, JPEG and WebP files may keep an EXIF orientation that swaps
+			// the stored width and height, and the row does not say. Only a
+			// GIF never has one.
+			if img.MediaType == imagefile.GIF {
+				out.Width, out.Height = img.Width, img.Height
 			}
 			if img.Animated() {
 				out.Still = out.Source + "?still=true"

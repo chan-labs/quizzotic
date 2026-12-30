@@ -44,7 +44,7 @@ func wantAll(t *testing.T, what, page string, want ...string) {
 }
 
 // The pages of the real server show uploaded images from the instance's own
-// content path, with their displayed size, and nothing from anywhere else. An
+// content path, with a size where it is certain, and nothing from anywhere else. An
 // image of the answer is not in the page before answering.
 func TestRunWebImagesInPages(t *testing.T) {
 	e := newImgEnv(t, imgSetup{})
@@ -80,13 +80,16 @@ func TestRunWebImagesInPages(t *testing.T) {
 		t.Fatalf("editor = %d", code)
 	}
 	wantAll(t, "editor", editor,
-		imgTag(prompt, `alt="a chart" width="30" height="10">`),
-		imgTag(turned, `alt="a turned block" width="20" height="40">`),
+		imgTag(prompt, `alt="a chart">`),
+		// Stored 40x20 and shown 20x40: no size is better than a wrong one.
+		imgTag(turned, `alt="a turned block">`),
+		// A GIF has no orientation.
+		imgTag(gif, `alt="a moving dot" width="8" height="8" data-still=`),
 		`<picture><source media="(prefers-reduced-motion: reduce)" srcset="/api/v1/images/`+gif+`/content?still=true">`,
 		`data-still="/api/v1/images/`+gif+`/content?still=true"`,
 		`<a href="https://images.example.com/x.png">a distant picture</a>`,
-		imgTag(explanation, `alt="the why" width="32" height="12">`),
-		imgTag(reference, `alt="the how" width="31" height="11">`),
+		imgTag(explanation, `alt="the why">`),
+		imgTag(reference, `alt="the how">`),
 		`data-image-max="`,
 		`<div class="image-upload" data-for="prompt" hidden>`,
 		`<div class="image-upload" data-for="reference_answer" hidden>`,
@@ -102,7 +105,7 @@ func TestRunWebImagesInPages(t *testing.T) {
 		t.Errorf("CSP = %q", got)
 	}
 	card := string(resp.body)
-	wantAll(t, "review prompt", card, imgTag(prompt, `alt="a chart" width="30" height="10">`), "/static/images.js?v=")
+	wantAll(t, "review prompt", card, imgTag(prompt, `alt="a chart">`), "/static/images.js?v=")
 	for _, hidden := range []string{reference, explanation, "the why", "the how"} {
 		if strings.Contains(card, hidden) {
 			t.Errorf("the prompt page holds %q of the answer", hidden)
@@ -119,16 +122,16 @@ func TestRunWebImagesInPages(t *testing.T) {
 	}
 	_, shown := web.page(t, result)
 	wantAll(t, "result", shown, imgTag(prompt, `alt="a chart"`),
-		imgTag(explanation, `alt="the why" width="32" height="12">`),
-		imgTag(reference, `alt="the how" width="31" height="11">`))
+		imgTag(explanation, `alt="the why">`),
+		imgTag(reference, `alt="the how">`))
 
-	// The live preview, and another user's image in it: no size is told.
+	// The live preview, and another user's image in it: nothing of it is told.
 	code, _, preview := web.formPost(t, "/problems/preview", url.Values{"type": {"open"},
 		"prompt": {"![c](image:" + prompt + ") ![theirs](image:" + theirs + ")"}})
 	if code != http.StatusOK {
 		t.Fatalf("preview = %d (%s)", code, preview)
 	}
-	wantAll(t, "preview", preview, imgTag(prompt, `alt="c" width="30" height="10">`), imgTag(theirs, `alt="theirs">`))
+	wantAll(t, "preview", preview, imgTag(prompt, `alt="c">`), imgTag(theirs, `alt="theirs">`))
 
 	_, settings := web.page(t, "/settings")
 	wantAll(t, "settings", settings, "Image storage", " of 500 MiB used.")

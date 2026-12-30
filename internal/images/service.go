@@ -155,7 +155,7 @@ func (s *Service) Upload(ctx context.Context, actor domain.Actor, data []byte) (
 		}
 		img, created = Image{
 			ID: s.ids.New(), OwnerID: owner, SHA256: hash, MediaType: file.Type, Bytes: size,
-			Width: file.Width, Height: file.Height, Orientation: file.Orientation, Frames: file.Frames,
+			Width: file.Width, Height: file.Height, Frames: file.Frames,
 			State:             StatePending,
 			UnreferencedSince: now, CreatedBy: actor, CreatedAt: now,
 		}, true

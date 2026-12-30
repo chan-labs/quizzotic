@@ -32,7 +32,7 @@ func runImages(t *testing.T, newStore NewStore) {
 	img := func(owner domain.ID, hash string, state images.State, size int64) images.Image {
 		return images.Image{
 			ID: ids.New(), OwnerID: owner, SHA256: strings.Repeat(hash, 64), MediaType: "image/png", Bytes: size,
-			Width: 3, Height: 2, Orientation: 6, Frames: 1, State: state, UnreferencedSince: t0,
+			Width: 3, Height: 2, Frames: 1, State: state, UnreferencedSince: t0,
 			CreatedBy: domain.Actor{Kind: domain.ActorAgent, UserID: owner, ClientID: "curator"}, CreatedAt: t0,
 		}
 	}

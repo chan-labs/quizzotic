@@ -19,7 +19,7 @@ func (s *Store) Images() images.Repo { return imageRepo{s.q} }
 
 type imageRepo struct{ q execer }
 
-const imageCols = `id, owner_id, sha256, media_type, bytes, width, height, orientation, frames, state,
+const imageCols = `id, owner_id, sha256, media_type, bytes, width, height, frames, state,
 	unreferenced_since, created_by_kind, created_by_user_id, created_by_client_id, created_at`
 
 func scanImage(r scanner) (images.Image, error) {
@@ -29,7 +29,7 @@ func scanImage(r scanner) (images.Image, error) {
 		actorUID                      string
 		since, created                time.Time
 	)
-	if err := r.Scan(&id, &owner, &i.SHA256, &media, &i.Bytes, &i.Width, &i.Height, &i.Orientation, &i.Frames, &state,
+	if err := r.Scan(&id, &owner, &i.SHA256, &media, &i.Bytes, &i.Width, &i.Height, &i.Frames, &state,
 		&since, &kind, &actorUID, &i.CreatedBy.ClientID, &created); err != nil {
 		return images.Image{}, err
 	}
@@ -78,18 +78,29 @@ func (r imageRepo) GetByHash(ctx context.Context, ownerID domain.ID, sha256 stri
 
 // ListReady implements images.Repo.
 func (r imageRepo) ListReady(ctx context.Context, ownerID, after domain.ID, limit int) ([]images.Image, error) {
-	return r.list(ctx, `SELECT `+imageCols+` FROM images
+	rows, err := r.q.QueryContext(ctx, `SELECT `+imageCols+` FROM images
 		WHERE owner_id = ? AND state = 'ready' AND id > ? ORDER BY id LIMIT ?`,
 		ownerID.String(), after.String(), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []images.Image
+	for rows.Next() {
+		i, err := scanImage(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, i)
+	}
+	return out, rows.Err()
 }
 
 // Lookup implements images.Repo.
 func (r imageRepo) Lookup(ctx context.Context, ownerID domain.ID, ids []domain.ID) ([]images.Image, error) {
 	var out []images.Image
 	for chunk := range slices.Chunk(ids, imageRefChunk) {
-		marks, args := idArgs([]any{ownerID.String()}, chunk)
-		got, err := r.list(ctx, `SELECT `+imageCols+` FROM images
-			WHERE owner_id = ? AND state = 'ready' AND id IN (`+marks+`)`, args...)
+		got, err := r.lookupChunk(ctx, ownerID, chunk)
 		if err != nil {
 			return nil, err
 		}
@@ -98,8 +109,10 @@ func (r imageRepo) Lookup(ctx context.Context, ownerID domain.ID, ids []domain.I
 	return out, nil
 }
 
-func (r imageRepo) list(ctx context.Context, q string, args ...any) ([]images.Image, error) {
-	rows, err := r.q.QueryContext(ctx, q, args...)
+func (r imageRepo) lookupChunk(ctx context.Context, ownerID domain.ID, ids []domain.ID) ([]images.Image, error) {
+	marks, args := idArgs([]any{ownerID.String()}, ids)
+	rows, err := r.q.QueryContext(ctx, `SELECT `+imageCols+` FROM images
+		WHERE owner_id = ? AND state = 'ready' AND id IN (`+marks+`)`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -128,8 +141,8 @@ func (r imageRepo) Insert(ctx context.Context, ownerID domain.ID, i images.Image
 		return errors.New("postgres: image owner mismatch")
 	}
 	_, err := r.q.ExecContext(ctx, `INSERT INTO images (`+imageCols+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		i.ID.String(), ownerID.String(), i.SHA256, string(i.MediaType), i.Bytes, i.Width, i.Height, i.Orientation, i.Frames,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		i.ID.String(), ownerID.String(), i.SHA256, string(i.MediaType), i.Bytes, i.Width, i.Height, i.Frames,
 		string(i.State), i.UnreferencedSince.UTC(), string(i.CreatedBy.Kind), actorUser(i.CreatedBy),
 		i.CreatedBy.ClientID, i.CreatedAt.UTC())
 	return err
