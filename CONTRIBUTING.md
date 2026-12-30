@@ -59,7 +59,7 @@ test user (`dev@example.com`) with no password, set `aud` and `azp` to the
 requesting client's ID, and accept any client secret, so the browser lands
 straight on the Today page and the CLI (code or device flow) and agent
 (client credentials) logins work too. The database is `.dev/quizzotic-<issuer port>.db`
-(gitignored; one per issuer port, so changing the port starts a fresh, seeded one), seeded with the starter pack plus `dev/seed.yaml`. Ports come
+(gitignored; one per issuer port, so changing the port starts a fresh, seeded one), seeded with the starter pack, the art and architecture pack (pictures) and `dev/seed.yaml`. Ports come
 from `QUIZZOTIC_DEV_PORT` (8089) and `QUIZZOTIC_DEV_ISSUER_PORT` (8099).
 `mise run dev-issuer`, `mise run dev-bucket` and `mise run dev-server` run the parts separately, and
 `mise run dev-reset` deletes the databases and bucket files. `.claude/launch.json` lets an agent

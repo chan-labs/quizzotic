@@ -82,6 +82,9 @@ type Options struct {
 	// ExportLimits, where positive, replaces the export package's time limits
 	// (tests use short ones).
 	ExportLimits export.Limits
+	// SeedImageTimeout, when positive, replaces the time storage.seed may
+	// spend uploading images (tests use a short one).
+	SeedImageTimeout time.Duration
 }
 
 // Run serves until ctx is cancelled, then shuts down gracefully. It returns
@@ -117,12 +120,29 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, opts Opti
 		logger.Info("migrations checked", slog.Int("applied", len(applied)))
 	}
 
+	imageOpts, err := imageOptions(cfg.Images)
+	if err != nil {
+		return err
+	}
+	imageOpts.StillWriteTimeout = opts.StillWriteTimeout
+
 	// storage.seed is keyed, so applying it on every start is safe.
-	skipped, err := seedrun.Startup(ctx, db, cfg.Storage.Seed, func(spec string, r seed.Report) {
-		logger.Info("seed applied", slog.String("source", spec),
-			slog.Int("created", r.Tags.Created+r.Problems.Created+r.Quizzes.Created),
-			slog.Int("updated", r.Tags.Updated+r.Problems.Updated+r.Quizzes.Updated))
-	})
+	seedClock := domain.SystemClock{}
+	skipped, err := seedrun.Startup{
+		Specs: cfg.Storage.Seed,
+		Images: images.NewService(db.Images(), store.ImagesTx(db), seedClock,
+			domain.NewIDGenerator(seedClock), imageOpts),
+		ImageTimeout: opts.SeedImageTimeout,
+		Applied: func(spec string, r seed.Report) {
+			logger.Info("seed applied", slog.String("source", spec),
+				slog.Int("created", r.Tags.Created+r.Problems.Created+r.Quizzes.Created),
+				slog.Int("updated", r.Tags.Updated+r.Problems.Updated+r.Quizzes.Updated))
+		},
+		Skipped: func(spec string, err error) {
+			logger.Warn("seed pack skipped: its images cannot be uploaded; the next start tries again",
+				slog.String("source", spec), slog.String("error", err.Error()))
+		},
+	}.Run(ctx, db)
 	if err != nil {
 		return fmt.Errorf("seed: %w", err)
 	}
@@ -198,11 +218,6 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, opts Opti
 	}
 	hopts = append(hopts, authOpts...)
 	hopts = append(hopts, WithScheduling(cfg.Scheduling))
-	imageOpts, err := imageOptions(cfg.Images)
-	if err != nil {
-		return err
-	}
-	imageOpts.StillWriteTimeout = opts.StillWriteTimeout
 	hopts = append(hopts, WithImages(imageOpts))
 	hopts = append(hopts, WithExportLimits(opts.ExportLimits))
 

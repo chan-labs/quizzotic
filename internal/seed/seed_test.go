@@ -11,12 +11,15 @@ import (
 	"time"
 
 	"github.com/chan-labs/quizzotic/internal/auth"
+	"github.com/chan-labs/quizzotic/internal/bucket"
 	"github.com/chan-labs/quizzotic/internal/domain"
+	"github.com/chan-labs/quizzotic/internal/images"
 	"github.com/chan-labs/quizzotic/internal/problems"
 	"github.com/chan-labs/quizzotic/internal/seed"
 	"github.com/chan-labs/quizzotic/internal/seedrun"
 	"github.com/chan-labs/quizzotic/internal/store"
 	"github.com/chan-labs/quizzotic/internal/store/sqlite"
+	"github.com/chan-labs/quizzotic/internal/testsupport/fakebucket"
 )
 
 const pack = `
@@ -314,19 +317,26 @@ func TestBuiltinPacks(t *testing.T) {
 		t.Fatal("no built-in packs")
 	}
 	e := newEnv(t)
+	files, err := bucket.New(fakebucket.Start(t).Options())
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock := domain.SystemClock{}
+	pictures := seedrun.WithImages(images.NewService(e.st.Images(), store.ImagesTx(e.st), clock,
+		domain.NewIDGenerator(clock), images.Options{Bucket: files, MaxBytes: 5 << 20, QuotaBytes: 500 << 20}))
 	for _, n := range names {
 		f, err := seed.Load(seed.BuiltinPrefix + n)
 		if err != nil {
 			t.Fatalf("%s: %v", n, err)
 		}
-		if _, err := seedrun.ApplyFile(t.Context(), e.st, e.owner, f); err != nil {
+		if _, err := seedrun.ApplyFile(t.Context(), e.st, e.owner, f, pictures); err != nil {
 			t.Fatalf("%s: %v", n, err)
 		}
 	}
 	before := e.rows()
 	for _, n := range names {
 		f, _ := seed.Load(seed.BuiltinPrefix + n)
-		if _, err := seedrun.ApplyFile(t.Context(), e.st, e.owner, f); err != nil {
+		if _, err := seedrun.ApplyFile(t.Context(), e.st, e.owner, f, pictures); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -354,7 +364,7 @@ func TestStartup(t *testing.T) {
 		if _, err := st.Migrate(ctx); err != nil {
 			t.Fatal(err)
 		}
-		skipped, err := seedrun.Startup(ctx, st, []string{"builtin:fsrs-basics"}, nil)
+		skipped, err := seedrun.Startup{Specs: []string{"builtin:fsrs-basics"}}.Run(ctx, st)
 		if err != nil || skipped == nil {
 			t.Fatalf("skipped=%v err=%v", skipped, err)
 		}
@@ -363,14 +373,16 @@ func TestStartup(t *testing.T) {
 		e := newEnv(t)
 		var applied []string
 		logf := func(spec string, _ seed.Report) { applied = append(applied, spec) }
-		if skipped, err := seedrun.Startup(ctx, e.st, []string{"builtin:fsrs-basics"}, logf); err != nil || skipped != nil {
+		skipped, err := seedrun.Startup{Specs: []string{"builtin:fsrs-basics"}, Applied: logf}.Run(ctx, e.st)
+		if err != nil || skipped != nil {
 			t.Fatalf("skipped=%v err=%v", skipped, err)
 		}
 		before := e.rows()
 		if before["problems"] == 0 || len(applied) != 1 {
 			t.Fatalf("rows=%v applied=%v", before, applied)
 		}
-		if _, err := seedrun.Startup(ctx, e.st, []string{"builtin:fsrs-basics"}, nil); err != nil {
+		_, err = seedrun.Startup{Specs: []string{"builtin:fsrs-basics"}}.Run(ctx, e.st)
+		if err != nil {
 			t.Fatal(err)
 		}
 		for k, v := range e.rows() {
@@ -382,14 +394,14 @@ func TestStartup(t *testing.T) {
 	t.Run("two users is skipped", func(t *testing.T) {
 		e := newEnv(t)
 		e2user(t, e.st, "second")
-		skipped, err := seedrun.Startup(ctx, e.st, []string{"builtin:fsrs-basics"}, nil)
+		skipped, err := seedrun.Startup{Specs: []string{"builtin:fsrs-basics"}}.Run(ctx, e.st)
 		if err != nil || skipped == nil || !strings.Contains(skipped.Error(), "--owner") {
 			t.Fatalf("skipped=%v err=%v", skipped, err)
 		}
 	})
 	t.Run("an unknown pack fails before anything is written", func(t *testing.T) {
 		e := newEnv(t)
-		_, err := seedrun.Startup(ctx, e.st, []string{"builtin:fsrs-basics", "builtin:nope"}, nil)
+		_, err := seedrun.Startup{Specs: []string{"builtin:fsrs-basics", "builtin:nope"}}.Run(ctx, e.st)
 		if err == nil {
 			t.Fatal("want error")
 		}

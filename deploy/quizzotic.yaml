@@ -6,6 +6,9 @@ server:
   public_url: "https://quizzotic.example.com"
 storage:
   url: "sqlite:///data/quizzotic.db"
+  # Loaded on start, once the instance has exactly one user, so on the first
+  # restart after sign-in. The art pack has pictures and needs the bucket.
+  seed: ["builtin:fsrs-basics", "builtin:art-architecture"]
   auto_migrate: true
 auth:
   issuers:

@@ -44,6 +44,38 @@ the spec. The old `case_sensitive` key is still read for one version and means
 
 Unknown fields are errors, and every problem found in a file is reported at once.
 
+## Images
+
+A prompt, an explanation or an open problem's `reference_answer` can show image
+files that sit in the YAML file's folder or below it:
+
+```markdown
+![Painting of a misty harbour with an orange sun](image:pictures/p05.webp)
+```
+
+- What follows `image:` is a file path relative to the YAML file, unless it is
+  an image ID, which is kept as written. It is read literally (`%20` is not a
+  space); write a name with spaces as `![alt](<image:a name.png>)`.
+- Alt text is required. In a prompt it is read before answering, so describe
+  what is drawn, not what the question asks.
+- A path that leaves the folder, through `..` or a symlink, is refused, as is
+  anything but a regular file. An absolute symlink is refused too. A missing or
+  refused file makes the whole seed file invalid.
+- Files are PNG, JPEG, WebP or GIF within the limits of any
+  [upload](spec.md#images).
+- Before the file's transaction, seeding uploads the pictures of new and changed
+  problems and stores `image:<image id>` in their place. Unchanged problems, and
+  ones deleted since they were seeded, upload nothing. A file's bytes are part
+  of its problem, so changing a picture updates the problem.
+- When a picture cannot be uploaded (no bucket, a bucket error, the quota, a
+  size limit or a file the server refuses), nothing of that seed file is
+  applied: `storage.seed` skips it with a warning, applies the others and tries
+  again on the next start, and `admin seed` fails. At start the server gives up
+  on the bucket at its first failure or after 30 seconds in total.
+- `admin seed` uploads with the `images` block of `--config`; with
+  `--storage-url` alone there is no bucket.
+- File names are not stored.
+
 ## Keys
 
 Every tag, problem and quiz has a `key`: lowercase letters, digits, `.`, `_`,
@@ -74,6 +106,10 @@ those transitions are not allowed (see `problems.CanTransition`).
 Running the same file twice therefore creates no new rows or versions.
 
 ## Built-in packs
+
+`builtin:fsrs-basics` (spaced repetition and FSRS, no images) is loaded by
+default. `builtin:art-architecture` (art and architectural history, with
+pictures; needs a bucket) is opt-in: add it to `storage.seed`.
 
 `builtin:<name>` names a pack embedded in the binary (`internal/seed/builtin`).
 `storage.seed: ["builtin:fsrs-basics"]` applies it on every start. When the
