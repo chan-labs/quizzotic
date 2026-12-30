@@ -68,6 +68,29 @@ type Repo interface {
 	// ReleaseRefs drops every reference of the owner's problem, locking the
 	// images first. Those left with no reference get at as UnreferencedSince.
 	ReleaseRefs(ctx context.Context, ownerID, problemID domain.ID, at time.Time) error
+
+	// ListUnused returns up to limit of the owner's images that nothing
+	// references and that are old enough to collect, ascending: ready ones
+	// with UnreferencedSince at or before readyBefore, and pending ones with
+	// it at or before pendingBefore.
+	ListUnused(ctx context.Context, ownerID domain.ID, readyBefore, pendingBefore time.Time, limit int) ([]domain.ID, error)
+
+	// Lock locks the owner's images among ids, in any state, in ascending
+	// order until the transaction ends.
+	Lock(ctx context.Context, ownerID domain.ID, ids []domain.ID) error
+
+	// MarkDeleting moves the owner's images among ids that nothing references
+	// to deleting. Their UnreferencedSince becomes at, which from then on
+	// orders the deletions.
+	MarkDeleting(ctx context.Context, ownerID domain.ID, ids []domain.ID, at time.Time) error
+
+	// ListDeleting returns up to limit of the owner's deleting images, the one
+	// waiting longest (by UnreferencedSince, then ID) first.
+	ListDeleting(ctx context.Context, ownerID domain.ID, limit int) ([]domain.ID, error)
+
+	// DeleteRow removes the owner's image if it is deleting. A missing image,
+	// or one in another state, is left alone and is no error.
+	DeleteRow(ctx context.Context, ownerID, id domain.ID) error
 }
 
 // Transactor runs fn in one store transaction.

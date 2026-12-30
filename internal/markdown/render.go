@@ -3,7 +3,6 @@
 package markdown
 
 import (
-	"bufio"
 	"io"
 	"strconv"
 	"strings"
@@ -58,7 +57,11 @@ func Render(source []byte, w io.Writer, uploaded Uploaded) error {
 					u.img, u.found = uploaded(ref)
 				}
 			}
-			t.SetAttribute(useAttr, u)
+			// The zero use, an external image outside a link, is not noted: an
+			// attribute costs far more than such an image's few bytes.
+			if u != (imageUse{}) {
+				t.SetAttribute(useAttr, u)
+			}
 			// Images in alt text are only ever text.
 			return ast.WalkSkipChildren, nil
 		}
@@ -173,14 +176,21 @@ func writeText(w util.BufWriter, escaped string) {
 	_, _ = w.WriteString(strings.ReplaceAll(escaped, "{", "&#123;"))
 }
 
-// asText is what writeAlt writes, as a string.
+// asText is what writeAlt writes, as a string. It runs once for every image
+// that is not fetched, of which a text can hold very many.
 func asText(source []byte, n ast.Node) string {
-	var b strings.Builder
-	w := bufio.NewWriter(&b)
-	writeAlt(w, source, n)
-	_ = w.Flush()
-	return b.String()
+	var w stringWriter
+	writeAlt(&w, source, n)
+	return w.String()
 }
+
+// stringWriter is a util.BufWriter that writes straight into its string, so
+// that no buffer is allocated for a few bytes of alt text.
+type stringWriter struct{ strings.Builder }
+
+func (*stringWriter) Available() int { return 0 }
+func (*stringWriter) Buffered() int  { return 0 }
+func (*stringWriter) Flush() error   { return nil }
 
 // writeAlt writes the text under n, escaped, as goldmark writes an alt
 // attribute. It is as safe in text as in an attribute.

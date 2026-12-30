@@ -64,9 +64,9 @@ type UserRepo interface {
 	Sole(ctx context.Context) (User, error)
 	// ListIDs returns up to limit user IDs in ascending order, starting after
 	// the given ID (domain.Nil starts at the beginning). A short page means
-	// there are no more. It is a cross-user read for operator tooling that
-	// must visit every user (`admin rebuild`); it returns IDs only, never a
-	// user's data.
+	// there are no more. It is a cross-user read for work that must visit
+	// every user (`admin rebuild` and image collection); it returns IDs only,
+	// never a user's data.
 	ListIDs(ctx context.Context, after domain.ID, limit int) ([]domain.ID, error)
 }
 

@@ -59,6 +59,7 @@ func Run(t *testing.T, newStore NewStore) {
 	sub("Quizzes", runQuizzes)
 	sub("Images", runImages)
 	sub("ImageRefs", runImageRefs)
+	sub("ImageCollect", runImageCollect)
 	sub("TagMerge", runTagMerge)
 	sub("TagOperations", runTagOperations)
 	sub("TagRaces", runTagRaces)

@@ -4,6 +4,7 @@ package problems
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -50,6 +51,14 @@ type Current struct {
 	Version Version
 }
 
+// VersionText is the parts of a stored version that can show images.
+type VersionText struct {
+	ProblemID                 domain.ID
+	Version                   int
+	Type, Prompt, Explanation string
+	Payload                   json.RawMessage
+}
+
 // Repo persists problems and their immutable versions. Every method is scoped
 // to the owner it names; another owner's rows are indistinguishable from
 // missing ones. Callers that need CreateWithVersion/AppendVersion to be atomic
@@ -83,6 +92,16 @@ type Repo interface {
 
 	// ListVersions returns all versions of a non-deleted problem, oldest first.
 	ListVersions(ctx context.Context, ownerID, id domain.ID) ([]Version, error)
+
+	// ListImageTexts returns up to limit versions, of any age, of the owner's
+	// non-deleted problems whose text may show an image (open problems, and
+	// those with "![" in the prompt or explanation), ordered by problem and
+	// version, after the version (afterID, afterVersion).
+	ListImageTexts(ctx context.Context, ownerID, afterID domain.ID, afterVersion, limit int) ([]VersionText, error)
+
+	// CountVersions returns how many versions the owner's problems have,
+	// deleted ones included, and how many of those belong to deleted problems.
+	CountVersions(ctx context.Context, ownerID domain.ID) (versions, deleted int, err error)
 
 	// List returns the owner's problems ordered by ID.
 	List(ctx context.Context, ownerID domain.ID, f ListFilter) ([]Problem, error)
