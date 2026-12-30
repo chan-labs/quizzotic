@@ -33,8 +33,8 @@ problems:
       correct: [a]
       shuffle: true
     explanation: >
-      This is *The Great Wave off Kanagawa*, made around 1831. It opens
-      Hokusai's series *Thirty-six Views of Mount Fuji*, which is why the small
+      This is *The Great Wave off Kanagawa*, made around 1831. It belongs
+      to Hokusai's series *Thirty-six Views of Mount Fuji*, which is why the small
       mountain matters more than it looks. The series made striking use of
       Prussian blue.
     source: "Picture: Hokusai, The Great Wave off Kanagawa, c. 1831. Wikimedia Commons, \"Tsunami by hokusai 19th century.jpg\" (Metropolitan Museum of Art). Public domain."
@@ -73,7 +73,7 @@ problems:
         - Johannes Vermeer
     explanation: >
       *Girl with a Pearl Earring* dates from about 1665 and has been in the
-      Mauritshuis in The Hague since 1902.
+      Mauritshuis in The Hague since 1903.
     source: "Picture: Johannes Vermeer, Girl with a Pearl Earring, c. 1665. Wikimedia Commons, \"1665 Girl with a Pearl Earring.jpg\" (Mauritshuis). Public domain."
 
   - key: art.grande-jatte
@@ -94,7 +94,7 @@ problems:
     explanation: >
       Georges Seurat painted *A Sunday Afternoon on the Island of La Grande
       Jatte* between 1884 and 1886, building it from small separate touches of
-      colour. It is a founding work of Neo-Impressionism and hangs in the Art
+      colour. It is a landmark of Neo-Impressionism and hangs in the Art
       Institute of Chicago.
     source: "Picture: Georges Seurat, A Sunday Afternoon on the Island of La Grande Jatte, 1884-1886. Wikimedia Commons, \"Georges Seurat - A Sunday on La Grande Jatte -- 1884 - Google Art Project.jpg\". Public domain."
 
@@ -143,19 +143,21 @@ problems:
     prompt: |
       ![Painting of a man in a large dark hat and a woman in a green dress holding hands in a furnished room, with a chandelier, a round mirror and a small dog](image:art-architecture/p07.jpg)
 
-      Who signed and dated this double portrait in 1434?
+      Jan van Eyck painted this double portrait in 1434. What did he paint it
+      with, and on what?
     payload:
       choices:
-        - {id: a, text: Jan van Eyck}
-        - {id: b, text: Rogier van der Weyden}
-        - {id: c, text: Hans Memling}
-        - {id: d, text: Hieronymus Bosch}
+        - {id: a, text: Oil paint on a wooden panel}
+        - {id: b, text: Tempera on canvas}
+        - {id: c, text: Fresco on plaster}
+        - {id: d, text: Oil paint on copper}
       correct: [a]
       shuffle: true
     explanation: >
-      The *Arnolfini Portrait* is painted in oil on oak and is in the National
-      Gallery, London. The convex mirror on the far wall reflects the room from
-      behind, including two figures in the doorway.
+      The *Arnolfini Portrait* is painted in oil on a panel, probably oak, and
+      is in the National Gallery, London. The convex mirror on the far wall
+      reflects the room from behind, including two figures coming through the
+      door.
     source: "Picture: Jan van Eyck, The Arnolfini Portrait, 1434. Wikimedia Commons, \"Van Eyck - Arnolfini Portrait.jpg\" (National Gallery, London). Public domain."
 
   - key: art.birth-of-venus
@@ -175,9 +177,9 @@ problems:
       multiple: true
       shuffle: true
     explanation: >
-      Sandro Botticelli's *The Birth of Venus* was probably painted in the
-      mid-1480s. Canvas was then a cheaper support than wood panel and was
-      becoming popular for pictures made for country villas.
+      Sandro Botticelli painted *The Birth of Venus* in about 1485. In the
+      fifteenth century canvas was widely used for decorative pictures made for
+      noble houses.
     source: "Picture: Sandro Botticelli, The Birth of Venus, mid-1480s. Wikimedia Commons, \"Sandro Botticelli - La nascita di Venere - Google Art Project - edited.jpg\". Public domain."
 
   - key: art.wanderer
@@ -192,10 +194,10 @@ problems:
     payload:
       blanks:
         - {id: term, accepted: [Rückenfigur, Rueckenfigur, Ruckenfigur], max_edits: 1}
-        - {id: movement, accepted: [Romantic, Romanticism], max_edits: 1}
+        - {id: movement, accepted: [Romantic, Romanticism, German Romantic, German Romanticism], max_edits: 1}
     explanation: >
-      *Wanderer above the Sea of Fog*, of about 1818, is attributed to Caspar
-      David Friedrich. The viewer looks with the figure as much as at him. It is
+      *Wanderer above the Sea of Fog*, of about 1818, is by Caspar David
+      Friedrich. The viewer looks with the figure as much as at him. It is
       in the Hamburger Kunsthalle.
     source: "Picture: Caspar David Friedrich, Wanderer above the Sea of Fog, c. 1818. Wikimedia Commons, \"Caspar David Friedrich - Wanderer above the sea of fog.jpg\". Public domain."
 
@@ -263,7 +265,7 @@ problems:
       capitals of the five orders, labelled in French:
 
       ![Engraved plate of column capitals labelled Tuscan, Doric, Ionic, modern Ionic, Corinthian and Composite in French](image:art-architecture/p12.png)
-    source: "Picture: capitals of the orders, plate from the Encyclopédie of Diderot and d'Alembert, 1761. Wikimedia Commons, \"Classical orders from the Encyclopedie.png\". Public domain. The first picture is a detail of the plate."
+    source: "Picture: capitals of the orders, plate from the Encyclopédie of Diderot and d'Alembert, 1762. Wikimedia Commons, \"Classical orders from the Encyclopedie.png\". Public domain. The first picture is a detail of the plate."
 
   - key: art.five-orders
     type: cloze
@@ -312,7 +314,7 @@ problems:
     prompt: |
       ![Engraved cross-section of a symmetrical building with a tall domed hall in the middle, rooms on either side and flights of steps at both ends](image:art-architecture/p15.png)
 
-      This section shows a house begun in 1567 just outside Vicenza. Name it and its architect, and describe what is unusual about its plan.
+      This section shows a house begun in the 1560s just outside Vicenza. Name it and its architect, and describe what is unusual about its plan.
     payload:
       reference_answer: >
         La Rotonda (Villa Almerico Capra), by Andrea Palladio. The plan is
@@ -332,7 +334,7 @@ problems:
     type: mcq
     tags: [tag.architecture]
     prompt: |
-      ![Animation of a semicircular arch on two walls being extended backwards in a straight line](image:art-architecture/p17.gif)
+      ![Animation in which a semicircular arch on two walls is extended backwards in a straight line, forming a long roof](image:art-architecture/p17.gif)
 
       What is the roof formed this way called?
     payload:
