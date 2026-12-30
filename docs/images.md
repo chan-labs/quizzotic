@@ -84,9 +84,9 @@ If a reverse proxy sits in front of Quizzotic, let it accept request bodies at l
 
 | Situation | What happens |
 | --- | --- |
-| Bucket unreachable or refusing the key | Uploading and loading an image return 503. Pages show alt text and reviews carry on. The server log says why, for example `status 403 (AccessDenied)`. `/readyz` ignores the bucket. |
+| Bucket unreachable or refusing the key | Uploading and loading an image return 503. Pages show alt text and reviews carry on. The server log says why, for example `status 403 (AccessDenied)`. `/readyz` ignores the bucket. [Exporting](export.md#exporting) also returns 503, and `admin export` fails without writing. Importing an archive with picture files fails and commits no rows. |
 | A file is missing from the bucket | That image returns 404 and is logged; the page shows its alt text. Uploading the same file again restores it. |
-| No bucket configured, or the setting removed | Uploading and loading return 501 and cleanup pauses. Nothing is lost: restore the setting and the images are back. |
+| No bucket configured, or the setting removed | Uploading and loading return 501 and cleanup pauses. Nothing is lost: restore the setting and the images are back. `GET /export` still answers 200 but lists every picture as missing. `admin export` lists them too and exits with status 1, and with `--out` that incomplete file replaces an earlier complete one, with a warning. Importing an archive with picture files needs a bucket or `--without-images`. |
 
 On start the server contacts the bucket only to upload the pictures of new or changed [seed packs](seed-format.md). If that fails the pack is skipped with a warning and tried again at the next start.
 
@@ -106,7 +106,9 @@ Objects are stored as `<prefix><owner id>/<image id>`. Two instances with the sa
 
 ### Backing up
 
-The database says which images exist and the bucket holds the files, so back up both: the database first, then the bucket. Restoring a database without its bucket leaves alt text where the pictures were. Exports in the older JSON format (version 1) contain no pictures or picture records, so until your release writes ZIP exports, moving or backing up pictures means the database and the bucket; see [export and import](export.md). The compose example's volumes are listed in [deploy/README.md](../deploy/README.md#volumes).
+The database says which images exist and the bucket holds the files, so back up both: the database first, then the bucket. Restoring a database without its bucket leaves alt text where the pictures were.
+
+A [ZIP export](export.md) also holds pictures, but only one user's data, and it imports only into an empty instance, so it does not replace these backups on an instance with several users. Exports in the older JSON format (version 1) contain no pictures or picture records: problems imported from one can point at images that do not exist. The compose example's volumes are listed in [deploy/README.md](../deploy/README.md#volumes).
 
 ## Adding images to problems
 

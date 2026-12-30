@@ -18,7 +18,8 @@ a ZIP, so give it a `.zip` name. A script that reads the export as JSON has to
 take `export.json` out of the archive first:
 
 ```
-curl -fsS -H "Authorization: Bearer $TOKEN" -o export.zip https://quizzotic.example.com/api/v1/export
+(umask 077 && curl -fsS -H "Authorization: Bearer $TOKEN" -o export.zip.part \
+  https://quizzotic.example.com/api/v1/export && mv export.zip.part export.zip)
 unzip -p export.zip export.json | jq '.counts'
 
 quizzotic admin export | python3 -c 'import io,sys,zipfile; sys.stdout.buffer.write(zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())).read("export.json"))'
@@ -69,7 +70,9 @@ to SQLite.
 
 ## Exporting
 
-The commands take `--config` or `--storage-url`, like `admin migrate`. With
+The commands take `--config` or `--storage-url`, like `admin migrate`. With the
+Docker Compose example, [deploy/README.md](../deploy/README.md#export-and-restore)
+gives the commands. With
 `--storage-url` the config file is not read, so the bucket settings come from
 the environment: `QUIZZOTIC_IMAGES_BUCKET`, `_ENDPOINT`, `_REGION`,
 `_PATH_STYLE`, `_PREFIX`, `_ACCESS_KEY_ID` and `_SECRET_ACCESS_KEY`. The export
@@ -117,6 +120,10 @@ limit and quota are not applied. The files are then written to the importing
 instance's bucket, under its prefix, before the rows are committed. A failed
 import can leave files there, which a rerun overwrites.
 
+The user signs in to the new instance through the same identity provider: the
+export holds their identities (issuer and subject), and a sign-in with any other
+creates a new, empty user.
+
 An archive with image files needs a bucket. Without one, the import is refused
 before anything is written; `--without-images` restores the rows and leaves the
 files out. An image whose file is missing or was left out shows its alt text
@@ -136,3 +143,11 @@ next garbage collection run. Referenced images are never removed.
 `version` is 2. An importer refuses any version it does not know. A change that
 adds to the exported data bumps it, and the importer for the new version reads
 the old ones.
+
+A version 1 export carries no pictures and no picture records, so problems
+imported from one can point at images that do not exist. They show their alt
+text, and uploading the file again does not reconnect it, because an upload gets
+a new ID: edit the problem and put the new ID in place of the old one. If the
+old instance is still running, export from it again with a release that writes
+version 2, and import that into a fresh, empty instance: the one that imported
+the version 1 file already has a user, so it refuses another import.
