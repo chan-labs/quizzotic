@@ -65,14 +65,34 @@ To use another S3-compatible service instead, replace the `QUIZZOTIC_IMAGES_*` v
 
 | Volume | Holds | Back it up |
 | --- | --- | --- |
-| `quizzotic-data` | SQLite database at `/data/quizzotic.db` | Yes. See the note below before relying on [an export](../docs/export.md) instead. |
+| `quizzotic-data` | SQLite database at `/data/quizzotic.db` | Yes. [An export](#export-and-restore) is not a full backup. |
 | `pocket-id-data` | Pocket ID database, keys, uploads | Yes, together with `POCKET_ID_ENCRYPTION_KEY`. |
 | `garage-data` | Image bucket (objects and Garage metadata) | Yes. |
 | `caddy-data` | Issued certificates | Optional. |
 
-Exports in the older JSON format (version 1) contain no pictures or picture records, so until your release writes ZIP exports, back up the database and the bucket (`garage-data`).
-
 A one-shot `quizzotic-data-init` service makes `quizzotic-data` writable for the image's non-root user (numeric uid/gid 65532, so Kubernetes `runAsNonRoot` works without a `runAsUser` override). To use PostgreSQL instead, set `storage.url` to a `postgres://` or `postgresql://` URL and drop the volume.
+
+## Export and restore
+
+An [export](../docs/export.md) is a ZIP of one user's data, pictures included. To back up the whole instance, back up the volumes above.
+
+The Quizzotic image has no shell, so send the archive through standard output and input. Keep the `-T`, which stops Compose allocating a terminal that could alter the file. In `deploy/`, with the stack running:
+
+```sh
+docker compose run --rm -T quizzotic admin export \
+  --config /etc/quizzotic/quizzotic.yaml > quizzotic-export.zip
+```
+
+Add `--user <user id>` if there are several users. Check the exit status: after a failure the file is not a complete export.
+
+To restore, start the new stack with the same Pocket ID (or a restored copy of `pocket-id-data` and its key) and, **before anyone signs in to Quizzotic**, run:
+
+```sh
+docker compose run --rm -T quizzotic admin import \
+  --config /etc/quizzotic/quizzotic.yaml < quizzotic-export.zip
+```
+
+Import refuses an instance that already has a user. Give the new instance its own bucket or `QUIZZOTIC_IMAGES_PREFIX` if the old one still uses its bucket ([why](../docs/images.md#one-bucket-or-prefix-per-instance)). Version 1 exports (plain JSON) carry no pictures, so problems imported from one can [point at missing images](../docs/export.md#format-versions).
 
 ## Time zone and first-run seeding
 
