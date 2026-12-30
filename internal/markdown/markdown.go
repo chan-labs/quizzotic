@@ -7,11 +7,11 @@
 package markdown
 
 import (
-	"io"
 	"strings"
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/renderer"
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 )
@@ -19,10 +19,9 @@ import (
 // engine handles untrusted Markdown. Raw HTML is disabled (goldmark's default:
 // html.WithUnsafe is deliberately not set), so inline and block HTML is
 // replaced by a comment, and javascript:/data: link targets are dropped.
-var engine = goldmark.New()
-
-// Convert renders source as HTML into w.
-func Convert(source []byte, w io.Writer) error { return engine.Convert(source, w) }
+var engine = goldmark.New(goldmark.WithRendererOptions(
+	// Below the default HTML renderer's 1000, so it renders images instead.
+	renderer.WithNodeRenderers(util.Prioritized(imageRenderer{}, 100))))
 
 // ImageScheme starts the destination of an uploaded image: image:<image id>.
 // It is matched without regard to case, as URL schemes are.

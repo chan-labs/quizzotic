@@ -51,13 +51,13 @@ type Image struct {
 // Key is the image's object key in the bucket, under the configured prefix.
 func (i Image) Key() string { return i.OwnerID.String() + "/" + i.ID.String() }
 
-// animated reports whether the image has a separate still.
-func (i Image) animated() bool { return i.MediaType == imagefile.GIF && i.Frames > 1 }
+// Animated reports whether the image has a separate still.
+func (i Image) Animated() bool { return i.MediaType == imagefile.GIF && i.Frames > 1 }
 
 // ETag is the validator of the image's content, or of its still. The hash
 // identifies the bytes, which never change.
 func (i Image) ETag(still bool) string {
-	if still && i.animated() {
+	if still && i.Animated() {
 		return `"` + i.SHA256 + `-still"`
 	}
 	return `"` + i.SHA256 + `"`

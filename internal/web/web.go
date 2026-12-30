@@ -45,6 +45,7 @@ type Web struct {
 	sets     SettingsService
 	metrics  MetricsReader
 	tagops   TagOpsService
+	images   Images
 	static   staticHandler
 }
 

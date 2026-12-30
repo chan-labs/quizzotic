@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -83,6 +84,34 @@ func runImages(t *testing.T, newStore NewStore) {
 		}
 		if err := s.Images().Insert(ctx, ids.New(), img(ids.New(), "c", images.StateReady, 1)); err == nil {
 			t.Error("inserted a row for a user who does not exist")
+		}
+	})
+
+	t.Run("lookup returns the owner's ready images only", func(t *testing.T) {
+		s, ada, bob := setup(t)
+		ready, pending := img(ada, "a", images.StateReady, 1), img(ada, "b", images.StatePending, 1)
+		deleting, theirs := img(ada, "c", images.StateDeleting, 1), img(bob, "d", images.StateReady, 1)
+		for _, i := range []images.Image{ready, pending, deleting, theirs} {
+			insert(t, s, i)
+		}
+		// More IDs than one statement names.
+		asked := []domain.ID{ready.ID, pending.ID, deleting.ID, theirs.ID}
+		for range 2000 {
+			asked = append(asked, ids.New())
+		}
+		last := img(ada, "e", images.StateReady, 1)
+		insert(t, s, last)
+		asked = append(asked, last.ID)
+		got, err := s.Images().Lookup(ctx, ada, asked)
+		if err != nil || len(got) != 2 {
+			t.Fatalf("lookup = %d images, %v; want 2", len(got), err)
+		}
+		slices.SortFunc(got, func(a, b images.Image) int { return strings.Compare(a.ID.String(), b.ID.String()) })
+		if !reflect.DeepEqual(got, []images.Image{ready, last}) {
+			t.Errorf("lookup = %+v", got)
+		}
+		if got, err := s.Images().Lookup(ctx, ada, nil); err != nil || len(got) != 0 {
+			t.Errorf("lookup of nothing = %v, %v", got, err)
 		}
 	})
 
