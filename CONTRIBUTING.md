@@ -45,7 +45,7 @@ enables plain auto-merge, and a branch that falls behind still needs `main` merg
 ## Run it locally
 
 ```sh
-mise run dev          # fake OIDC issuer + server + seed data; Ctrl-C stops both
+mise run dev          # fake OIDC issuer + bucket + server + seed data; Ctrl-C stops all
 ```
 
 Then open <http://localhost:8089/>. The fake issuer (issuer URL
@@ -61,11 +61,24 @@ straight on the Today page and the CLI (code or device flow) and agent
 (client credentials) logins work too. The database is `.dev/quizzotic-<issuer port>.db`
 (gitignored; one per issuer port, so changing the port starts a fresh, seeded one), seeded with the starter pack plus `dev/seed.yaml`. Ports come
 from `QUIZZOTIC_DEV_PORT` (8089) and `QUIZZOTIC_DEV_ISSUER_PORT` (8099).
-`mise run dev-issuer` and `mise run dev-server` run the halves separately, and
-`mise run dev-reset` deletes the database. `.claude/launch.json` lets an agent
+`mise run dev-issuer`, `mise run dev-bucket` and `mise run dev-server` run the parts separately, and
+`mise run dev-reset` deletes the databases and bucket files. `.claude/launch.json` lets an agent
 start the stack with `preview_start`. The issuer and the `dev-secret` client
 secret are fake and for local development only; nothing here is shipped in the
 `quizzotic` binary (`tools/devissuer` is a separate dev-only command).
+
+`mise run dev` also starts an image bucket on port 8098
+(`QUIZZOTIC_DEV_BUCKET_PORT`): [Garage](https://garagehq.deuxfleurs.fr) in Docker
+(image pinned in `dev/dev.sh`, config in `deploy/garage.toml`), and otherwise
+`tools/devbucket`, a stdlib-only stand-in that checks request signatures. Force
+one with `QUIZZOTIC_DEV_BUCKET=docker` or `QUIZZOTIC_DEV_BUCKET=go`. Its
+credentials are fake and for local development only.
+
+The bucket client's tests run against the stand-in in `mise run test`, and CI
+also runs them against Garage. To run them against a bucket of your own, set
+`QUIZZOTIC_TEST_BUCKET_ENDPOINT`, `_REGION`, `_NAME`, `_ACCESS_KEY_ID` and
+`_SECRET_ACCESS_KEY`, then
+`go test -run Live -count=1 -v ./internal/bucket`.
 
 ## Local tracing
 

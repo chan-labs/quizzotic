@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -87,6 +88,7 @@ type Config struct {
 	Server        Server        `yaml:"server"`
 	Storage       Storage       `yaml:"storage"`
 	Auth          Auth          `yaml:"auth"`
+	Images        Images        `yaml:"images"`
 	Scheduling    Scheduling    `yaml:"scheduling"`
 	Logging       Logging       `yaml:"logging"`
 	Observability Observability `yaml:"observability"`
@@ -132,6 +134,46 @@ type Client struct {
 	AllowedScopes []string `yaml:"allowed_scopes"`
 }
 
+// MaxImageBytes is the largest images.max_bytes may be.
+const MaxImageBytes = 20 << 20
+
+// Images configures the S3-compatible bucket that holds uploaded images. An
+// empty Bucket turns image upload off; the other bucket keys are then unused.
+type Images struct {
+	Bucket string `yaml:"bucket"`
+	// Endpoint is the service's http(s) URL, without a path.
+	Endpoint string `yaml:"endpoint"`
+	Region   string `yaml:"region"`
+	// PathStyle addresses <endpoint>/<bucket>; false uses <bucket>.<host>.
+	PathStyle       bool   `yaml:"path_style"`
+	Prefix          string `yaml:"prefix"`
+	AccessKeyID     Secret `yaml:"access_key_id"`
+	SecretAccessKey Secret `yaml:"secret_access_key"`
+	// MaxBytes limits one image; QuotaBytes limits each user's images.
+	MaxBytes   int64 `yaml:"max_bytes"`
+	QuotaBytes int64 `yaml:"quota_bytes"`
+}
+
+// Secret is a value that prints, logs and marshals as redacted. Convert with
+// string(s) where the value itself is needed.
+type Secret string
+
+func (s Secret) redacted() string {
+	if s == "" {
+		return ""
+	}
+	return "[redacted]"
+}
+
+// String implements fmt.Stringer.
+func (s Secret) String() string { return s.redacted() }
+
+// GoString implements fmt.GoStringer, for %#v.
+func (s Secret) GoString() string { return strconv.Quote(s.redacted()) }
+
+// MarshalText implements encoding.TextMarshaler, which JSON, YAML and slog use.
+func (s Secret) MarshalText() ([]byte, error) { return []byte(s.redacted()), nil }
+
 // Scheduling holds server-wide scheduling defaults; users may override them.
 type Scheduling struct {
 	DesiredRetention float64    `yaml:"desired_retention"`
@@ -168,6 +210,7 @@ func Default() Config {
 			Seed:        []string{"builtin:fsrs-basics"},
 			AutoMigrate: true,
 		},
+		Images: Images{PathStyle: true, MaxBytes: 5 << 20, QuotaBytes: 500 << 20},
 		Scheduling: Scheduling{
 			DesiredRetention: 0.90,
 			LearningSteps:    []Duration{Duration(time.Minute), Duration(10 * time.Minute)},

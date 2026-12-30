@@ -37,6 +37,16 @@ auth:
           kind: "agent"
           acts_for: "00000000-0000-0000-0000-000000000000"   # issuer "sub" of the human it acts for
           allowed_scopes: ["problems:read", "problems:write", "tags:read", "tags:write", "metrics:read"]
+images:                          # S3-compatible bucket for uploaded images (upload is not available yet)
+  bucket: ""                     # empty: image upload is off and the keys below are unused
+  endpoint: "https://s3.example.com"   # Cloudflare R2: https://<account id>.r2.cloudflarestorage.com
+  region: "us-east-1"            # required with a bucket; Cloudflare R2: auto
+  path_style: true               # false for virtual-hosted buckets
+  prefix: ""                     # optional key prefix; no two instances may share a bucket and prefix
+  access_key_id: ""              # set via QUIZZOTIC_IMAGES_ACCESS_KEY_ID
+  secret_access_key: ""          # set via QUIZZOTIC_IMAGES_SECRET_ACCESS_KEY
+  max_bytes: 5242880             # per image; at most 20971520 (20 MiB)
+  quota_bytes: 524288000         # per user
 scheduling:
   desired_retention: 0.90
   learning_steps: ["1m", "10m"]

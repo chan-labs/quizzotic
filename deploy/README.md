@@ -1,6 +1,6 @@
-# Docker Compose example: Quizzotic with Pocket ID
+# Docker Compose example: Quizzotic with Pocket ID and Garage
 
-`docker-compose.yaml` runs the published image (`ghcr.io/chan-labs/quizzotic`), [Pocket ID](https://pocket-id.org) as the identity provider, and Caddy to terminate TLS for both. It is an example to adapt, not a hardened production manifest. All hosts here are placeholders (`example.com`).
+`docker-compose.yaml` runs the published image (`ghcr.io/chan-labs/quizzotic`), [Pocket ID](https://pocket-id.org) as the identity provider, [Garage](https://garagehq.deuxfleurs.fr) as the S3-compatible bucket for images (image upload itself is not available yet), and Caddy to terminate TLS for both. It is an example to adapt, not a hardened production manifest. All hosts here are placeholders (`example.com`).
 
 ## Prerequisites
 
@@ -16,10 +16,13 @@ Quizzotic needs a Pocket ID client secret that only exists after Pocket ID is ru
    ```sh
    cd deploy
    cp .env.example .env
-   openssl rand -base64 32   # put the result in POCKET_ID_ENCRYPTION_KEY
+   openssl rand -base64 32             # POCKET_ID_ENCRYPTION_KEY
+   echo "GK$(openssl rand -hex 16)"    # GARAGE_ACCESS_KEY_ID
+   openssl rand -hex 32                # GARAGE_SECRET_ACCESS_KEY
+   openssl rand -hex 32                # GARAGE_RPC_SECRET
    ```
 
-   Edit `.env`: set the two hosts and the encryption key. `.env` is gitignored; never commit it.
+   Edit `.env`: set the two hosts, the encryption key and the three Garage values. `.env` is gitignored; never commit it.
 2. Start the stack: `docker compose up -d`. Quizzotic starts but logs `web login disabled` because no client secret is set yet.
 3. Open `https://<POCKET_ID_HOST>/setup` to create the first admin and register a passkey.
 4. Register the OAuth clients by following [docs/pocket-id.md](../docs/pocket-id.md). For this example the web callback is `https://<QUIZZOTIC_HOST>/auth/callback`. Copy the `quizzotic-web` secret into `QUIZZOTIC_WEB_CLIENT_SECRET` in `.env`.
@@ -40,12 +43,19 @@ Quizzotic accepts only access tokens whose `aud` matches one of `auth.issuers[0]
 
 The issuer URL must be reachable from the Quizzotic container at the same URL browsers use. Caddy gets network aliases for both hostnames, so inside the compose network they resolve to Caddy.
 
+## Image bucket
+
+The `garage` service runs a single Garage node with `garage.toml`. On first start it creates the `quizzotic` bucket and the access key from your `.env` values; there is nothing to run by hand. It publishes no port, so only the compose network reaches it. It keeps one copy of the data on one disk: back up `garage-data` together with the database. Set the three values once: changing them later does not update what Garage has already created.
+
+To use another S3-compatible service instead, replace the `QUIZZOTIC_IMAGES_*` variables in the compose file and remove the `garage` service.
+
 ## Volumes
 
 | Volume | Holds | Back it up |
 | --- | --- | --- |
 | `quizzotic-data` | SQLite database at `/data/quizzotic.db` | Yes. Or use `quizzotic admin export`. |
 | `pocket-id-data` | Pocket ID database, keys, uploads | Yes, together with `POCKET_ID_ENCRYPTION_KEY`. |
+| `garage-data` | Image bucket (objects and Garage metadata) | Yes. |
 | `caddy-data` | Issued certificates | Optional. |
 
 A one-shot `quizzotic-data-init` service makes `quizzotic-data` writable for the image's non-root user (numeric uid/gid 65532, so Kubernetes `runAsNonRoot` works without a `runAsUser` override). To use PostgreSQL instead, set `storage.url` to a `postgres://` or `postgresql://` URL and drop the volume.

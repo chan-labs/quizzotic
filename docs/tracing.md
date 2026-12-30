@@ -38,6 +38,9 @@ One request is one trace, with these spans:
 - **Database**: one span per SQL statement and per transaction
   (`db.transaction`), following the OpenTelemetry database conventions. See
   [Database spans](#database-spans).
+- **Image bucket**: `bucket.put`, `bucket.get` and `bucket.delete` spans with
+  method, server address and response status. They carry no URL, so no object
+  key or access key.
 - **OIDC**: `oidc.discovery` and `oidc.jwks` spans for calls to the identity
   provider.
 - **Clients**: the CLI and the MCP server start a client span per outbound

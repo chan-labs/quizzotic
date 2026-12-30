@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Local dev stack: fake OIDC issuer + quizzotic server, seeded with test data.
-# Usage: dev/dev.sh [all|issuer|server|reset]   (run from the repo root; see
+# Local dev stack: fake OIDC issuer + image bucket + quizzotic server, seeded
+# with test data.
+# Usage: dev/dev.sh [all|issuer|bucket|server|reset]   (run from the repo root; see
 # the `dev*` tasks in mise.toml). DEV ONLY: nothing here is for production.
 #
 # Environment:
@@ -11,6 +12,10 @@
 #                              .dev/quizzotic-<issuer port>.db
 #   QUIZZOTIC_DEV_ISSUER       which fake issuer: auto (default: docker when it
 #                              is installed and running, else go), docker or go
+#   QUIZZOTIC_DEV_BUCKET_PORT  image bucket port (default 8098)
+#   QUIZZOTIC_DEV_BUCKET       which bucket: auto (default: docker when it is
+#                              installed and running, else go), docker (Garage)
+#                              or go (the stand-in, tools/devbucket)
 # The issuer URL is http://localhost:<port>/dev either way. "docker" runs
 # navikt/mock-oauth2-server (config in dev/mock-oauth2.json); "go" runs the
 # stdlib-only tools/devissuer, which needs nothing but Go. Both sign in the
@@ -20,11 +25,20 @@ cd "$(dirname "$0")/.."
 
 PORT="${QUIZZOTIC_DEV_PORT:-8089}"
 ISSUER_PORT="${QUIZZOTIC_DEV_ISSUER_PORT:-8099}"
+BUCKET_PORT="${QUIZZOTIC_DEV_BUCKET_PORT:-8098}"
 STATE=.dev
 CONFIG=dev/quizzotic.dev.yaml
 ISSUER_CONTAINER="quizzotic-dev-issuer-${ISSUER_PORT}"
 # Pinned by tag and digest.
 ISSUER_IMAGE="ghcr.io/navikt/mock-oauth2-server:2.1.10@sha256:65d4ed47ce094cc3849e41e03499bfb32372d69c726ec22b3d5a19eba9bc787e"
+
+BUCKET_CONTAINER="quizzotic-dev-bucket-${BUCKET_PORT}"
+# Pinned by tag and digest; the same image as deploy/docker-compose.yaml.
+BUCKET_IMAGE="dxflrs/garage:v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013"
+# Fake credentials, matching dev/quizzotic.dev.yaml.
+BUCKET_NAME=quizzotic-dev
+BUCKET_KEY_ID=GK00000000000000000000000000000000
+BUCKET_SECRET=0000000000000000000000000000000000000000000000000000000000000000
 
 mkdir -p "$STATE/bin"
 
@@ -45,6 +59,7 @@ export QUIZZOTIC_AUTH_ISSUERS_0_ISSUER="http://localhost:${ISSUER_PORT}/dev"
 # port: changing the port starts a fresh, correctly seeded database.
 DB="$STATE/quizzotic-${ISSUER_PORT}.db"
 export QUIZZOTIC_STORAGE_URL="sqlite://${DB}"
+export QUIZZOTIC_IMAGES_ENDPOINT="http://127.0.0.1:${BUCKET_PORT}"
 wait_for() { # url
 	for _ in $(seq 1 100); do
 		curl -fsS -o /dev/null "$1" 2>/dev/null && return 0
@@ -73,6 +88,56 @@ docker | go) ;;
 	exit 2
 	;;
 esac
+
+BUCKET_KIND="${QUIZZOTIC_DEV_BUCKET:-auto}"
+if [ "$BUCKET_KIND" = auto ]; then
+	if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
+		BUCKET_KIND=docker
+	else
+		BUCKET_KIND=go
+	fi
+fi
+case "$BUCKET_KIND" in
+docker | go) ;;
+*)
+	echo "dev: QUIZZOTIC_DEV_BUCKET must be auto, docker or go (got $BUCKET_KIND)" >&2
+	exit 2
+	;;
+esac
+
+run_bucket() {
+	if [ "$BUCKET_KIND" = go ]; then
+		go build -o "$STATE/bin/devbucket" ./tools/devbucket
+		DEVBUCKET_ACCESS_KEY_ID="$BUCKET_KEY_ID" DEVBUCKET_SECRET_ACCESS_KEY="$BUCKET_SECRET" \
+			exec "$STATE/bin/devbucket" -listen "127.0.0.1:${BUCKET_PORT}" \
+			-dir "$STATE/bucket" -bucket "$BUCKET_NAME" -region garage
+	fi
+	command -v docker >/dev/null || { echo "dev: Docker is required for QUIZZOTIC_DEV_BUCKET=docker" >&2; exit 1; }
+	docker rm -f "$BUCKET_CONTAINER" >/dev/null 2>&1 || true
+	mkdir -p "$STATE/garage"
+	# As the current user, so that dev-reset can delete the files.
+	GARAGE_RPC_SECRET="$BUCKET_SECRET" GARAGE_DEFAULT_ACCESS_KEY="$BUCKET_KEY_ID" \
+		GARAGE_DEFAULT_SECRET_KEY="$BUCKET_SECRET" GARAGE_DEFAULT_BUCKET="$BUCKET_NAME" \
+		exec docker run --rm --init --name "$BUCKET_CONTAINER" --user "$(id -u):$(id -g)" \
+		-p "127.0.0.1:${BUCKET_PORT}:3900" \
+		-e GARAGE_RPC_SECRET -e GARAGE_DEFAULT_ACCESS_KEY -e GARAGE_DEFAULT_SECRET_KEY -e GARAGE_DEFAULT_BUCKET \
+		-v "$PWD/deploy/garage.toml:/etc/garage.toml:ro" \
+		-v "$PWD/$STATE/garage:/var/lib/garage" \
+		"$BUCKET_IMAGE" /garage server --single-node --default-bucket
+}
+stop_bucket() {
+	[ "$BUCKET_KIND" = docker ] || return 0
+	docker rm -f "$BUCKET_CONTAINER" >/dev/null 2>&1 || true
+}
+# The bucket refuses an unsigned request, so any answer means it is up.
+wait_for_bucket() {
+	for _ in $(seq 1 300); do
+		curl -sS -o /dev/null "http://127.0.0.1:${BUCKET_PORT}/" 2>/dev/null && return 0
+		sleep 0.2
+	done
+	echo "dev: timed out waiting for the bucket" >&2
+	return 1
+}
 
 run_issuer() {
 	if [ "$ISSUER_KIND" = go ]; then
@@ -113,22 +178,29 @@ issuer)
 	build
 	run_issuer
 	;;
+bucket)
+	run_bucket
+	;;
 server)
 	build
 	run_server
 	;;
 reset)
 	rm -f "$STATE"/quizzotic*.db "$STATE"/quizzotic*.db-shm "$STATE"/quizzotic*.db-wal
-	echo "dev: removed $STATE/quizzotic*.db"
+	rm -rf "$STATE/bucket" "$STATE/garage"
+	echo "dev: removed $STATE/quizzotic*.db and the bucket files"
 	;;
 all)
 	build
 	pids=()
-	trap 'kill "${pids[@]}" 2>/dev/null || true; stop_issuer; wait 2>/dev/null || true' EXIT
+	trap 'kill "${pids[@]}" 2>/dev/null || true; stop_issuer; stop_bucket; wait 2>/dev/null || true' EXIT
 	trap 'exit 130' INT TERM
 	(run_issuer) &
 	pids+=($!)
 	wait_for "http://localhost:${ISSUER_PORT}/dev/.well-known/openid-configuration"
+	(run_bucket) &
+	pids+=($!)
+	wait_for_bucket
 	(run_server) &
 	pids+=($!)
 	wait_for "http://localhost:${PORT}/healthz"
@@ -137,11 +209,12 @@ all)
 	echo "dev: ready"
 	echo "  web UI:  http://localhost:${PORT}/   (sign-in is automatic: fake issuer, user dev@example.com)"
 	echo "  issuer:  http://localhost:${ISSUER_PORT}/dev/.well-known/openid-configuration (${ISSUER_KIND})"
+	echo "  bucket:  http://127.0.0.1:${BUCKET_PORT} (${BUCKET_KIND})"
 	echo "  state:   ${STATE}/ (reset with: mise run dev-reset)"
 	wait "${pids[@]}"
 	;;
 *)
-	echo "usage: $0 [all|issuer|server|reset]" >&2
+	echo "usage: $0 [all|issuer|bucket|server|reset]" >&2
 	exit 2
 	;;
 esac
