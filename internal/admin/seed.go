@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/chan-labs/quizzotic/internal/bucket"
 	"github.com/chan-labs/quizzotic/internal/config"
 	"github.com/chan-labs/quizzotic/internal/domain"
 	"github.com/chan-labs/quizzotic/internal/images"
@@ -24,7 +23,7 @@ func seedCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("admin seed", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	cfgPath := fs.String("config", "", "config file (default "+config.DefaultPath+")")
-	storageURL := fs.String("storage-url", "", "storage URL; when set, the config file is not read")
+	storageURL := fs.String("storage-url", "", "storage URL; when set, the config file is not read (QUIZZOTIC_IMAGES_* name the bucket)")
 	owner := fs.String("owner", "", "ID of the user who will own the seeded rows (default: the only user)")
 
 	var sources []string
@@ -53,23 +52,12 @@ func seedCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "quizzotic: %v\n", err)
 		return 1
 	}
-	url := *storageURL
-	// Without a config file there is no bucket, and a pack with images fails.
-	imgCfg := config.Default().Images
-	if url == "" {
-		cfg, err := config.Load(*cfgPath, nil)
-		if err != nil {
-			fmt.Fprintf(stderr, "quizzotic: %v\n", err)
-			return 1
-		}
-		url, imgCfg = cfg.Storage.URL, cfg.Images
-	}
-	files, err := bucket.FromConfig(imgCfg)
+	conf, err := loadSettings(*cfgPath, *storageURL)
 	if err != nil {
-		fmt.Fprintf(stderr, "quizzotic: images: %v\n", err)
+		fmt.Fprintf(stderr, "quizzotic: %v\n", err)
 		return 1
 	}
-	st, err := driver.Open(ctx, url)
+	st, err := driver.Open(ctx, conf.url)
 	if err != nil {
 		fmt.Fprintf(stderr, "quizzotic: %v\n", err)
 		return 1
@@ -83,7 +71,7 @@ func seedCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	clock := domain.SystemClock{}
 	uploader := images.NewService(st.Images(), store.ImagesTx(st), clock, domain.NewIDGenerator(clock),
-		images.Options{Bucket: files, MaxBytes: imgCfg.MaxBytes, QuotaBytes: imgCfg.QuotaBytes})
+		images.Options{Bucket: conf.bucket, MaxBytes: conf.images.MaxBytes, QuotaBytes: conf.images.QuotaBytes})
 	rep, err := seedrun.ApplyFile(ctx, st, ownerID, file, seedrun.WithImages(uploader))
 	if err != nil {
 		fmt.Fprintf(stderr, "quizzotic: %v\n", err)

@@ -163,3 +163,35 @@ func TestSeedImagePack(t *testing.T) {
 		t.Errorf("%d images", n)
 	}
 }
+
+// With --storage-url the config file is not read: the bucket comes from the
+// environment.
+func TestSeedImagePackWithStorageURL(t *testing.T) {
+	url, file, _ := seededDB(t, 1)
+	seedPack := func() (int, string, string) {
+		return run(t, "seed", "builtin:art-architecture", "--storage-url", url)
+	}
+	fake := fakebucket.Start(t)
+
+	// A half-set environment is an error that names what is missing.
+	t.Setenv("QUIZZOTIC_IMAGES_BUCKET", fakebucket.Name)
+	if code, _, errs := seedPack(); code != 1 || !strings.Contains(errs, "images.endpoint") {
+		t.Fatalf("half-set: exit %d: %s", code, errs)
+	}
+	t.Setenv("QUIZZOTIC_IMAGES_BUCKET", "")
+	if code, _, errs := seedPack(); code != 1 || !strings.Contains(errs, "no image bucket") && !strings.Contains(errs, "images cannot be uploaded") {
+		t.Fatalf("without a bucket: exit %d: %s", code, errs)
+	}
+	if n := count(t, file, `SELECT count(*) FROM problems`); n != 0 {
+		t.Fatalf("%d problems written", n)
+	}
+
+	bucketEnv(t, fake, "seeded/")
+	code, out, errs := seedPack()
+	if code != 0 || !strings.Contains(out, "created 16") {
+		t.Fatalf("with a bucket: exit %d: %s%s", code, out, errs)
+	}
+	if objects, _, _ := fake.Counts(); objects != 17 || count(t, file, `SELECT count(*) FROM images WHERE state = 'ready'`) != 17 {
+		t.Errorf("%d files in the bucket", objects)
+	}
+}

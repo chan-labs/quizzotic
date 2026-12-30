@@ -23,48 +23,35 @@ import (
 	"github.com/chan-labs/quizzotic/internal/store/driver"
 )
 
-// settings is what export and import read from the config file, or, with
+// settings is what export, import and seed read from the config file, or, with
 // --storage-url, from the environment.
 type settings struct {
 	url    string
 	sched  config.Scheduling
+	images config.Images
 	bucket bucket.Bucket // nil when none is configured
 }
 
-// setBucket sets s.bucket from the images block; it stays nil when no
-// bucket is configured. The bucket is not contacted.
-func (s *settings) setBucket(c config.Images) error {
-	if c.Bucket == "" {
-		return nil
-	}
-	b, err := bucket.New(bucket.Options{
-		Endpoint: c.Endpoint, Region: c.Region, Bucket: c.Bucket, Prefix: c.Prefix, PathStyle: c.PathStyle,
-		AccessKeyID: string(c.AccessKeyID), SecretAccessKey: string(c.SecretAccessKey),
-	})
-	if err != nil {
-		return fmt.Errorf("images: %w", err)
-	}
-	s.bucket = b
-	return nil
-}
-
-// loadSettings reads them without opening anything.
+// loadSettings reads them. Nothing is opened or contacted.
 func loadSettings(cfgPath, storageURL string) (settings, error) {
 	s := settings{url: storageURL, sched: config.Default().Scheduling}
-	var images config.Images
 	if s.url == "" {
 		cfg, err := config.Load(cfgPath, nil)
 		if err != nil {
 			return s, err
 		}
-		s.url, s.sched, images = cfg.Storage.URL, cfg.Scheduling, cfg.Images
+		s.url, s.sched, s.images = cfg.Storage.URL, cfg.Scheduling, cfg.Images
 	} else {
 		var err error
-		if images, err = config.ImagesFromEnv(os.Environ()); err != nil {
+		if s.images, err = config.ImagesFromEnv(os.Environ()); err != nil {
 			return s, err
 		}
 	}
-	return s, s.setBucket(images)
+	var err error
+	if s.bucket, err = bucket.FromConfig(s.images); err != nil {
+		return s, fmt.Errorf("images: %w", err)
+	}
+	return s, nil
 }
 
 func (s settings) service(st store.Store, stderr io.Writer) *export.Service {

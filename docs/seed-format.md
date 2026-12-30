@@ -72,8 +72,11 @@ files that sit in the YAML file's folder or below it:
   applied: `storage.seed` skips it with a warning, applies the others and tries
   again on the next start, and `admin seed` fails. At start the server gives up
   on the bucket at its first failure or after 30 seconds in total.
-- `admin seed` uploads with the `images` block of `--config`; with
-  `--storage-url` alone there is no bucket.
+- `admin seed` uploads with the `images` block of `--config`. With
+  `--storage-url` the config file is not read, so the bucket comes from the
+  environment: `QUIZZOTIC_IMAGES_BUCKET`, `_ENDPOINT`, `_REGION`,
+  `_PATH_STYLE`, `_PREFIX`, `_ACCESS_KEY_ID` and `_SECRET_ACCESS_KEY` (and
+  `_MAX_BYTES` and `_QUOTA_BYTES` for other limits than the defaults).
 - File names are not stored.
 
 ## Keys
