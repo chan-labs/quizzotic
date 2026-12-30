@@ -1,6 +1,10 @@
 # Docker Compose example: Quizzotic with Pocket ID and Garage
 
-`docker-compose.yaml` runs the published image (`ghcr.io/chan-labs/quizzotic`), [Pocket ID](https://pocket-id.org) as the identity provider, [Garage](https://garagehq.deuxfleurs.fr) as the S3-compatible bucket for images (image upload itself is not available yet), and Caddy to terminate TLS for both. It is an example to adapt, not a hardened production manifest. All hosts here are placeholders (`example.com`).
+`docker-compose.yaml` runs the published image (`ghcr.io/chan-labs/quizzotic`), [Pocket ID](https://pocket-id.org) as the identity provider, [Garage](https://garagehq.deuxfleurs.fr) as the S3-compatible bucket for [images](../docs/images.md), and Caddy to terminate TLS for both. It is an example to adapt, not a hardened production manifest. All hosts here are placeholders (`example.com`).
+
+## Upgrading from a version without images
+
+The compose file now runs Garage. Before `docker compose up -d`, **add `GARAGE_ACCESS_KEY_ID`, `GARAGE_SECRET_ACCESS_KEY` and `GARAGE_RPC_SECRET` to your existing `.env`** (the commands are in step 1 below), or Compose stops and asks for them. Take the new `docker-compose.yaml` and `garage.toml` with it, then `docker compose pull`. If your `quizzotic.yaml` is the new sample, or you add `builtin:art-architecture` to `storage.seed`, the art pack is added to a one-user instance on its next start.
 
 ## Prerequisites
 
@@ -47,13 +51,13 @@ The issuer URL must be reachable from the Quizzotic container at the same URL br
 
 The `garage` service runs a single Garage node with `garage.toml`. On first start it creates the `quizzotic` bucket and the access key from your `.env` values; there is nothing to run by hand. It publishes no port, so only the compose network reaches it. It keeps one copy of the data on one disk: back up `garage-data` together with the database. Set the three values once: changing them later does not update what Garage has already created.
 
-To use another S3-compatible service instead, replace the `QUIZZOTIC_IMAGES_*` variables in the compose file and remove the `garage` service.
+To use another S3-compatible service instead, replace the `QUIZZOTIC_IMAGES_*` variables in the compose file with [its settings](../docs/images.md), and remove the `garage` service and Quizzotic's `depends_on` entry for it.
 
 ## Volumes
 
 | Volume | Holds | Back it up |
 | --- | --- | --- |
-| `quizzotic-data` | SQLite database at `/data/quizzotic.db` | Yes. Or use `quizzotic admin export`. |
+| `quizzotic-data` | SQLite database at `/data/quizzotic.db` | Yes. Or see [export and import](../docs/export.md). |
 | `pocket-id-data` | Pocket ID database, keys, uploads | Yes, together with `POCKET_ID_ENCRYPTION_KEY`. |
 | `garage-data` | Image bucket (objects and Garage metadata) | Yes. |
 | `caddy-data` | Issued certificates | Optional. |

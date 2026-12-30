@@ -6,7 +6,7 @@ Open-source spaced-repetition quiz service. Go (stdlib-first), SQLite/Postgres, 
 
 - **Spec:** `docs/spec.md`.
 - **Work plan:** the maintainer's Todoist project. Its location is in the gitignored `CLAUDE.local.md`; never commit tracker IDs or links.
-  - One section per milestone: `M0 · Foundations` … `M10 · FSRS parameter fitting`.
+  - One section per milestone: `M0 · Foundations` … `M10 · FSRS parameter fitting`, `M11 · Images`.
   - Task names start with an ID (`M2.3 …`). Each description has **Spec**, **Depends on**, **Build**, **Done when**.
   - Subtasks are steps inside the same PR.
   - Label `needs-human`: the task (or its Done-when check) needs the maintainer — real IdP logins, running an instance, multi-day dogfooding, judging their own data. Agents may prepare the code but must not complete these tasks.

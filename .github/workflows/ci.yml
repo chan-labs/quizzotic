@@ -142,6 +142,38 @@ jobs:
           compose up -d --wait --force-recreate garage
           live read TestLivePersistence
 
+  compose:
+    name: compose example
+    runs-on: ubuntu-latest
+    if: github.event_name != 'schedule' # the weekly run is only for vulncheck
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          cache: true
+          install_args: go
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-compose-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-compose-${{ hashFiles('go.sum') }}-
+            go-compose-
+      - name: build the image from this commit
+        run: |
+          CGO_ENABLED=0 mise exec -- go build -o "$RUNNER_TEMP/image/linux/amd64/quizzotic" ./cmd/quizzotic
+          docker build --build-arg TARGETPLATFORM=linux/amd64 -f Dockerfile -t quizzotic:ci "$RUNNER_TEMP/image"
+      - name: start the compose example and check images
+        env:
+          QUIZZOTIC_IMAGE: quizzotic
+          QUIZZOTIC_TAG: ci
+        run: python3 dev/compose_check.py
+
   test-postgres:
     name: test (postgres)
     runs-on: ubuntu-latest
