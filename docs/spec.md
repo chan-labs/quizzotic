@@ -204,7 +204,7 @@ Quizzotic reads the file's structure but never decodes its pixels, so a decompre
 **Database and bucket.** The database decides what exists; the bucket only holds files, under `<prefix><owner id>/<image id>`.
 
 - Upload saves the row as `pending`, writes the file, then marks the row `ready`. Only `ready` images can be referenced. A retry finishes a `pending` row.
-- Collection marks the row `deleting`, deletes the file, then deletes the row. A failed step is retried on the next run. `pending` rows older than an hour are collected the same way, and bucket writes time out well before that, so a crashed upload leaves no stray file.
+- Collection marks the row `deleting`, deletes the file, then deletes the row. A failed step is retried on the next run. `pending` rows whose latest upload attempt is over an hour old are collected the same way, and bucket writes time out well before that, so a crashed upload leaves no stray file.
 - Saving a reference and marking an image `deleting` both lock the image row, and collection checks references and age again under that lock, so an image in use is never collected.
 
 **When something is missing**
