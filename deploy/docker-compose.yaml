@@ -99,15 +99,15 @@ services:
       - quizzotic-data:/data
 
   # The Quizzotic image is distroless (no shell, no curl), so it cannot run a
-  # healthcheck on itself. This probe shares its network namespace and polls
-  # /healthz, which makes `docker compose ps` report Quizzotic's health.
+  # healthcheck on itself. This probe polls /healthz over the compose network,
+  # which makes `docker compose ps` report Quizzotic's health. It does not share
+  # Quizzotic's network namespace, which a restart of Quizzotic would replace.
   quizzotic-health:
     image: curlimages/curl:8.11.1
     restart: unless-stopped
-    network_mode: service:quizzotic
     entrypoint: ["sleep", "infinity"]
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:8080/healthz"]
+      test: ["CMD", "curl", "-fsS", "http://quizzotic:8080/healthz"]
       interval: 30s
       timeout: 5s
       retries: 3

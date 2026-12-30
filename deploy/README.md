@@ -74,7 +74,7 @@ If `storage.seed` lists packs, they are applied on start only when the instance 
 
 ## Health checks
 
-The Quizzotic image is distroless: it has no shell or `curl`, so Compose cannot run a healthcheck inside it. The `quizzotic-health` service shares Quizzotic's network namespace and polls `http://localhost:8080/healthz` every 30 seconds, so `docker compose ps` shows it as `healthy`. `/readyz` additionally reports store and JWKS state. If you recreate only `quizzotic`, run `docker compose up -d` again so the probe re-attaches.
+The Quizzotic image is distroless: it has no shell or `curl`, so Compose cannot run a healthcheck inside it. The `quizzotic-health` service polls `http://quizzotic:8080/healthz` every 30 seconds, so `docker compose ps` shows it as `healthy`. `/readyz` additionally reports store and JWKS state.
 
 ## Image tags
 

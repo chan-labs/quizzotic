@@ -302,8 +302,8 @@ def run():
 
     compose("restart", "quizzotic")
     wait_healthz()
-    # The health probe shares quizzotic's network namespace.
-    compose("exec", "-T", "quizzotic-health", "curl", "-fsS", "http://localhost:8080/healthz")
+    # The health probe still reaches quizzotic after its restart.
+    compose("exec", "-T", "quizzotic-health", "curl", "-fsS", "http://quizzotic:8080/healthz")
     print()
     compose("run", "--rm", "quizzotic", "admin", "seed", "builtin:art-architecture",
             "--config", "/etc/quizzotic/quizzotic.yaml")
