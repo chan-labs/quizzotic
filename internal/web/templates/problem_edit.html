@@ -1,5 +1,5 @@
 {{define "content"}}<link rel="stylesheet" href="{{static "problems.css"}}">
-{{with .Data}}{{$f := .F}}
+{{with .Data}}{{$f := .F}}{{$upload := .Upload}}
 <p><a href="/problems">&larr; All problems</a></p>
 <h1>{{if $f.IsNew}}New {{$f.Type}} problem{{else}}Edit problem <small class="muted">v{{$f.Version}} · {{$f.Status}}</small>{{end}}</h1>
 {{if $f.IsNew}}<p class="muted">Type:
@@ -14,13 +14,14 @@
 {{if .Errors}}<ul class="errors" role="alert">{{range .Errors}}<li><strong>{{.Field}}</strong>: {{.Detail}}</li>{{end}}</ul>{{end}}
 
 <div class="editor">
-<form method="post" action="{{if $f.IsNew}}/problems{{else}}/problems/{{$f.ID}}{{end}}" id="problem-form">
+<form method="post" action="{{if $f.IsNew}}/problems{{else}}/problems/{{$f.ID}}{{end}}" id="problem-form"{{with .Upload}} data-image-max="{{.MaxBytes}}"{{end}}>
   <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
   <input type="hidden" name="type" value="{{$f.Type}}">
   {{if not $f.IsNew}}<input type="hidden" name="etag" value="{{$f.ETag}}">{{end}}
 
   <label class="block">Prompt <span class="muted">(Markdown{{if eq $f.Type "cloze"}}; mark blanks as <code>{{"{{"}}id{{"}}"}}</code>{{end}})</span>
     <textarea name="prompt" rows="5" required>{{$f.Prompt}}</textarea></label>
+  {{if $upload}}{{template "image-upload" "prompt"}}{{end}}
 
   {{if eq $f.Type "mcq"}}
   <fieldset>
@@ -52,12 +53,14 @@
   {{else}}
   <label class="block">Reference answer <span class="muted">(Markdown)</span>
     <textarea name="reference_answer" rows="4" required>{{$f.Reference}}</textarea></label>
+  {{if $upload}}{{template "image-upload" "reference_answer"}}{{end}}
   <label class="block">Rubric <span class="muted">(optional; one criterion per line)</span>
     <textarea name="rubric" rows="3">{{$f.Rubric}}</textarea></label>
   {{end}}
 
   <label class="block">Explanation <span class="muted">(Markdown, shown after answering)</span>
     <textarea name="explanation" rows="3">{{$f.Explanation}}</textarea></label>
+  {{if $upload}}{{template "image-upload" "explanation"}}{{end}}
   <label class="block">Source <span class="muted">(optional)</span>
     <input type="text" name="source" value="{{$f.Source}}"></label>
 
@@ -91,5 +94,13 @@
 </div>
 <script src="{{static "problem-editor.js"}}" defer></script>
 <script src="{{static "code-blocks.js"}}" defer></script>
+<script src="{{static "images.js"}}" defer></script>
+{{if .Upload}}<script src="{{static "image-upload.js"}}" defer></script>{{end}}
 {{end}}
 {{end}}
+{{define "image-upload"}}<div class="image-upload" data-for="{{.}}" hidden>
+    <label class="image-pick">Add image to {{template "image-field" .}} <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple></label>
+    <span class="muted">or paste or drop one into the box</span>
+    <ul class="image-queue" aria-label="Images being added to the {{template "image-field" .}}"></ul>
+  </div>{{end}}
+{{define "image-field"}}{{if eq . "reference_answer"}}reference answer{{else}}{{.}}{{end}}{{end}}

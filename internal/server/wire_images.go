@@ -11,6 +11,7 @@ import (
 	"github.com/chan-labs/quizzotic/internal/images"
 	"github.com/chan-labs/quizzotic/internal/platform"
 	"github.com/chan-labs/quizzotic/internal/store"
+	"github.com/chan-labs/quizzotic/internal/web"
 )
 
 func init() {
@@ -26,6 +27,11 @@ func init() {
 		// runs before the idempotency middleware, which Handler adds after
 		// every feature's routes.
 		Routes: func(w *wiring, rt *platform.Router) { images.NewHandler(w.images, w.logger).Register(rt) },
+		Site: func(w *wiring, site *web.Web) {
+			if w.images != nil {
+				site.UseImages(w.images)
+			}
+		},
 	})
 }
 

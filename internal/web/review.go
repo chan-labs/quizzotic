@@ -178,7 +178,8 @@ func reviewTitle(s review.SessionView) string {
 }
 
 func (w *Web) renderPrompt(rw http.ResponseWriter, r *http.Request, status int, sess review.SessionView, pv problems.PromptView, remaining int, msg string) {
-	item, err := buildReviewItem(pv)
+	ws, _ := auth.SessionFrom(r.Context())
+	item, err := buildReviewItem(pv, w.markdownFor(r.Context(), ws.UserID, pv.Prompt))
 	if err != nil {
 		w.failReview(rw, r, err)
 		return
@@ -188,7 +189,7 @@ func (w *Web) renderPrompt(rw http.ResponseWriter, r *http.Request, status int, 
 		Remaining: remaining, Error: msg, Item: item}})
 }
 
-func buildReviewItem(pv problems.PromptView) (*reviewItem, error) {
+func buildReviewItem(pv problems.PromptView, md renderFunc) (*reviewItem, error) {
 	it := &reviewItem{ProblemID: pv.ID.String(), Version: pv.Version, Type: pv.Type}
 	switch pv.Type {
 	case problems.TypeMCQ:
@@ -199,7 +200,7 @@ func buildReviewItem(pv problems.PromptView) (*reviewItem, error) {
 		if err := json.Unmarshal(pv.Payload, &p); err != nil {
 			return nil, fmt.Errorf("review: mcq prompt payload: %w", err)
 		}
-		it.Prompt, it.Multiple = RenderMarkdown(pv.Prompt), p.Multiple
+		it.Prompt, it.Multiple = md(pv.Prompt), p.Multiple
 		for i, c := range p.Choices {
 			ch := reviewChoice{ID: c.ID, Text: c.Text}
 			if i < 9 {
@@ -212,12 +213,12 @@ func buildReviewItem(pv problems.PromptView) (*reviewItem, error) {
 		if err != nil {
 			return nil, err
 		}
-		it.Prompt = fillBlanks(RenderMarkdown(pv.Prompt), ids, func(id string) string {
+		it.Prompt = fillBlanks(md(pv.Prompt), ids, func(id string) string {
 			return `<input type="text" class="blank-input" name="blank_` + html.EscapeString(id) +
 				`" aria-label="Blank ` + html.EscapeString(id) + `" autocomplete="off" autocapitalize="off" spellcheck="false">`
 		})
 	default:
-		it.Prompt = RenderMarkdown(pv.Prompt)
+		it.Prompt = md(pv.Prompt)
 	}
 	return it, nil
 }
@@ -369,7 +370,8 @@ func (w *Web) reviewResult(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pv := problems.PromptView{ID: full.ID, Version: a.ProblemVersion, Type: full.Type, Prompt: full.Prompt, Payload: full.Payload}
-	out, err := buildReviewResult(pv, res)
+	md := w.markdownFor(r.Context(), ws.UserID, full.Prompt, full.Explanation, referenceAnswer(full.Payload))
+	out, err := buildReviewResult(pv, res, md)
 	if err != nil {
 		w.failReview(rw, r, err)
 		return
@@ -435,10 +437,10 @@ func reviewResponse(pv problems.PromptView, r *http.Request) (json.RawMessage, e
 	return json.Marshal(v)
 }
 
-func buildReviewResult(pv problems.PromptView, res attempts.Result) (*reviewResult, error) {
+func buildReviewResult(pv problems.PromptView, res attempts.Result, md renderFunc) (*reviewResult, error) {
 	out := &reviewResult{
 		AttemptID: res.Attempt.ID.String(), Type: pv.Type,
-		Explanation: RenderMarkdown(res.Explanation), Prompt: RenderMarkdown(pv.Prompt),
+		Explanation: md(res.Explanation), Prompt: md(pv.Prompt),
 	}
 	if c := res.Grade.Correct; c != nil {
 		out.Verdict = map[bool]string{true: "right", false: "wrong"}[*c]
@@ -499,7 +501,7 @@ func buildReviewResult(pv problems.PromptView, res attempts.Result) (*reviewResu
 		if err := json.Unmarshal(res.Answer, &full); err != nil {
 			return nil, fmt.Errorf("review: open answer: %w", err)
 		}
-		out.Reference, out.Rubric = RenderMarkdown(full.ReferenceAnswer), full.Rubric
+		out.Reference, out.Rubric = md(full.ReferenceAnswer), full.Rubric
 		out.NeedsRating = !res.Grade.Scheduled
 	}
 	// Rating buttons: open needs one of 1-4; a right auto-graded answer may

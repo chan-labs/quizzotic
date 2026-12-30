@@ -28,6 +28,7 @@ type settingsForm struct {
 	Retention, NewPerDay, MaxReviews, Timezone, Rollover string
 	Errors                                               map[string]string
 	Saved                                                bool
+	Images                                               *imageStorage
 }
 
 func formFrom(s settings.Settings) settingsForm {
@@ -49,6 +50,7 @@ func (w *Web) settingsPage(rw http.ResponseWriter, r *http.Request) {
 	}
 	f := formFrom(cur)
 	f.Saved = r.URL.Query().Get("saved") == "1"
+	f.Images = w.imageStorage(r.Context(), ws.UserID)
 	w.render(rw, r, "settings", page{Title: "Settings", Data: f})
 }
 
@@ -97,6 +99,7 @@ func (w *Web) settingsSave(rw http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	f.Images = w.imageStorage(r.Context(), ws.UserID)
 	w.renderStatus(rw, r, http.StatusUnprocessableEntity, "settings", page{Title: "Settings", Data: f})
 }
 
