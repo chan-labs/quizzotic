@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -14,7 +15,7 @@ import (
 // BuiltinPrefix starts a reference to an embedded pack: builtin:<name>.
 const BuiltinPrefix = "builtin:"
 
-//go:embed builtin/*.yaml
+//go:embed builtin
 var builtinFS embed.FS
 
 // BuiltinNames lists the embedded packs, sorted.
@@ -34,7 +35,8 @@ func BuiltinNames() []string {
 }
 
 // Load reads the seed named by spec: "builtin:<name>" for an embedded pack,
-// otherwise a file path.
+// otherwise a file path. The image files it names are looked for next to it,
+// and a missing one is an error.
 func Load(spec string) (*File, error) {
 	if name, ok := strings.CutPrefix(spec, BuiltinPrefix); ok {
 		b, err := builtinFS.ReadFile(path.Join("builtin", name+".yaml"))
@@ -43,6 +45,9 @@ func Load(spec string) (*File, error) {
 		}
 		f, err := Parse(strings.NewReader(string(b)))
 		if err != nil {
+			return nil, fmt.Errorf("%s: %w", spec, err)
+		}
+		if err := f.readImages(embedFiles(builtinFS, "builtin")); err != nil {
 			return nil, fmt.Errorf("%s: %w", spec, err)
 		}
 		return f, nil
@@ -54,6 +59,9 @@ func Load(spec string) (*File, error) {
 	defer func() { _ = fh.Close() }()
 	f, err := Parse(fh)
 	if err != nil {
+		return nil, fmt.Errorf("%s: %w", spec, err)
+	}
+	if err := f.readImages(dirFiles(filepath.Dir(spec))); err != nil {
 		return nil, fmt.Errorf("%s: %w", spec, err)
 	}
 	return f, nil

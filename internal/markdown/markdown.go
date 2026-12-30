@@ -48,6 +48,10 @@ type Destination struct {
 	// Raw is the URL as the source spells it, so a caller can replace it in
 	// the source (all of them in one pass, as with a strings.Replacer).
 	Raw string
+	// Offset is where Raw starts in the source, so that a caller can replace
+	// exactly that spelling and nothing that merely reads like it, or -1 when
+	// the parser copied the bytes and their place is not known.
+	Offset int
 	// BlankAlt says that an image with this destination shows no alt text.
 	BlankAlt bool
 }
@@ -135,13 +139,24 @@ func Parse(source string) Document {
 				i = len(doc.Destinations)
 				seen[key] = i
 				doc.Destinations = append(doc.Destinations,
-					Destination{URL: resolve(t.Destination), Raw: string(t.Destination)})
+					Destination{URL: resolve(t.Destination), Raw: string(t.Destination), Offset: offsetIn(src, t.Destination)})
 			}
 			doc.Destinations[i].BlankAlt = doc.Destinations[i].BlankAlt || !shown
 		}
 		return ast.WalkContinue, nil
 	})
 	return doc
+}
+
+// offsetIn returns where part starts in src, when part is a slice of src, else
+// -1. A slice of src reaches to the end of src's array, so its capacity says
+// where it starts.
+func offsetIn(src, part []byte) int {
+	i := cap(src) - cap(part)
+	if len(part) == 0 || i < 0 || i+len(part) > len(src) || &src[i] != &part[0] {
+		return -1
+	}
+	return i
 }
 
 func resolve(b []byte) string {

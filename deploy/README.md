@@ -64,6 +64,8 @@ A one-shot `quizzotic-data-init` service makes `quizzotic-data` writable for the
 
 `scheduling.default_timezone` (default `America/New_York`, set in `quizzotic.yaml`) is the time zone for every user who has not set their own in Settings. You can change it at any time and restart; it moves those users' study-day boundary (the rollover hour is measured in it) but does not change users' own zones or any stored data.
 
+The sample `quizzotic.yaml` lists the starter pack and `builtin:art-architecture`, which has pictures. A pack whose pictures cannot be uploaded (no bucket, a bucket error, the quota or a size limit) is skipped with a warning and tried again on the next start.
+
 If `storage.seed` lists packs, they are applied on start only when the instance has exactly one user. A fresh instance has none until the first sign-in, so startup logs a warning and skips; seeding then runs on the next restart, or immediately with a one-shot container: `docker compose run --rm quizzotic admin seed builtin:fsrs-basics --config /etc/quizzotic/quizzotic.yaml --owner <user id>` (the image's entrypoint is `quizzotic`; `--owner` may be omitted while there is exactly one user).
 
 ## Health checks
