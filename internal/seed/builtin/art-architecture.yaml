@@ -196,10 +196,11 @@ problems:
         - {id: term, accepted: [Rückenfigur, Rueckenfigur, Ruckenfigur], max_edits: 1}
         - {id: movement, accepted: [Romantic, Romanticism, German Romantic, German Romanticism], max_edits: 1}
     explanation: >
-      *Wanderer above the Sea of Fog*, of about 1818, is by Caspar David
-      Friedrich. The viewer looks with the figure as much as at him. It is
-      in the Hamburger Kunsthalle.
-    source: "Picture: Caspar David Friedrich, Wanderer above the Sea of Fog, c. 1818. Wikimedia Commons, \"Caspar David Friedrich - Wanderer above the sea of fog.jpg\". Public domain."
+      *Wanderer above the Sea of Fog*, of about 1818, is attributed to Caspar
+      David Friedrich; the Hamburger Kunsthalle, where it hangs, holds it to be
+      his, though this has been questioned. The viewer looks with the figure as
+      much as at him.
+    source: "Picture: attributed to Caspar David Friedrich, Wanderer above the Sea of Fog, c. 1818. Wikimedia Commons, \"Caspar David Friedrich - Wanderer above the sea of fog.jpg\". Public domain."
 
   - key: art.night-watch
     type: mcq
@@ -273,7 +274,8 @@ problems:
     prompt: |
       The three Greek orders are the Doric; the {{scrolls}}, whose capital has
       spiral volutes; and the {{leaves}}, whose capital is wrapped in acanthus
-      leaves. The Romans added the ornate Composite and the plain {{plain}}.
+      leaves. Later writers count two more, the Roman Composite and the plain
+      {{plain}}, of Italian origin.
     payload:
       blanks:
         - {id: scrolls, accepted: [Ionic], max_edits: 1}
